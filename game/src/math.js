@@ -1,7 +1,7 @@
 // The exact math: the priced fork's EV a cast, the bracket formula, the ghost creel's delta,
 // the spec-strip counts and the end proof. Every number is a deterministic function of the
 // inputs, so the proof can recompute the whole run from its own log and answer PASS or FAIL.
-import { BRACKET, CASTS_PER_ROUND, GEAR, GEAR_ZONES, GHOST_BASE, ROUNDS, SPECIES, SPOTS, TIDE } from './config.js';
+import { BRACKET, CASTS_PER_ROUND, GEAR, GEAR_ZONES, GHOST_BASE, ROUNDS, SPECIES, SPOTS, STRIKE, TIDE, WEATHER } from './config.js';
 
 /** Weighted odds for a spot in a round: every species' weight after the tide, total, and share. */
 export function oddsFor(spotId, round) {
@@ -42,6 +42,21 @@ export function forkPrices(round) {
   const best = prices.reduce((a, b) => (b.ev > a.ev ? b : a));
   for (const price of prices) price.margin = price.ev - best.ev;
   return { prices, best: best.id };
+}
+
+/** The strike streak's grade: the first band its streak reaches, best first. */
+export function strikeGrade(streak) {
+  return STRIKE.grades.find((grade) => streak >= grade.min)?.name ?? 'COLD';
+}
+
+/** The streak's payout multiplier: 1 + step x min(streak, max). */
+export function strikeMultiplier(streak) {
+  return 1 + STRIKE.step * Math.min(streak, STRIKE.maxStreak);
+}
+
+/** This round's weather: one condition a round, cycling. */
+export function weatherFor(round) {
+  return WEATHER[round % WEATHER.length];
 }
 
 /** The bracket formula: hook plus scale, counts in, tier out. */
@@ -106,7 +121,9 @@ export function recomputeProof(run) {
     seen.add(landing.species);
   }
   // Mid-run the bank moves with every shop purchase, so its line is checked only once the day closes.
-  add('BANK', bank - (run.spent ?? 0), run.bank, run.over);
+  // The bracket pays a tier bonus at each round close, so the bank is the log plus those payouts.
+  const payouts = run.payoutTotal ?? 0;
+  add('BANK', bank + payouts - (run.spent ?? 0), run.bank, run.over);
   add('SPENT', (run.earned ?? 0) - (run.bank ?? 0), run.spent ?? 0, run.over);
   const hook = run.landed + run.perfects;
   add('HOOK', hook, run.hook);
@@ -114,12 +131,15 @@ export function recomputeProof(run) {
   add('SCALE', scale, run.scale);
   const bracket = bracketFor(hook, scale);
   add('BRACKET', bracket.tier, run.bracket);
+  // The ghost's purse, summed from the tiers it has actually been paid: exact at any moment.
   let ghost = 0;
-  for (let round = 0; round < run.rounds; round += 1) ghost += ghostGain(round, run.ghostTiers[round] ?? 'C');
+  for (let round = 0; round < run.ghostTiers.length; round += 1) ghost += ghostGain(round, run.ghostTiers[round]);
   add('GHOST', ghost, run.ghostBank);
-  add('DELTA', bank - (run.spent ?? 0) - ghost, run.delta);
+  add('DELTA', bank + payouts - (run.spent ?? 0) - ghost, run.delta);
   add('CODEX', seen.size, run.speciesSeen);
-  add('EARNED', bank, run.earned);
+  add('EARNED', bank + payouts, run.earned);
+  add('PAYOUT', (run.payouts ?? []).reduce((sum, p) => sum + p, 0), payouts);
+  add('JOURNAL', run.rounds, (run.journal ?? []).length, run.over);
   // Every tier bought in each zone, summed from the shop's own table, must be exactly what the run spent.
   let gearCost = 0;
   for (const zone of GEAR_ZONES) {

@@ -60,57 +60,102 @@ export const SPOTS = [
 ];
 
 /**
- * Fish. weight = the base odds weight, grams = [min, max], perKg = cents per kilogram.
+ * Fish. weight = the base odds weight, grams = [min, max], perKg = cents per kilogram,
+ * pay = cents a second the fight pays out.
  * stamina and strength drive the fight; speed is the pull cycle in radians a second.
  */
 export const SPECIES = [
   {
-    id: 'darter', name: 'KELP DARTER', spot: 'kelp', weight: 34, grams: [300, 800], perKg: 672,
+    id: 'darter', name: 'KELP DARTER', spot: 'kelp', weight: 34, grams: [300, 800], perKg: 672, pay: 42,
     stamina: 52, strength: 14, speed: 2.1, pattern: 'darter', body: '#ffe9a8', fin: '#ff9d5c', rarity: 'COMMON',
   },
   {
-    id: 'snapper', name: 'OPAL SNAPPER', spot: 'kelp', weight: 22, grams: [800, 2200], perKg: 832,
+    id: 'snapper', name: 'OPAL SNAPPER', spot: 'kelp', weight: 22, grams: [800, 2200], perKg: 832, pay: 90,
     stamina: 78, strength: 20, speed: 1.7, pattern: 'snapper', body: '#bfefff', fin: '#5ce1e6', rarity: 'UNCOMMON',
   },
   {
-    id: 'wrasse', name: 'RUBY WRASSE', spot: 'kelp', weight: 12, grams: [400, 1100], perKg: 1120,
+    id: 'wrasse', name: 'RUBY WRASSE', spot: 'kelp', weight: 12, grams: [400, 1100], perKg: 1120, pay: 70,
     stamina: 66, strength: 17, speed: 2.6, pattern: 'wrasse', body: '#ff8a8a', fin: '#ffd166', rarity: 'UNCOMMON',
   },
   {
-    id: 'serpent', name: 'TIDE SERPENT', spot: 'kelp', weight: 4, grams: [2500, 5000], perKg: 1440,
+    id: 'serpent', name: 'TIDE SERPENT', spot: 'kelp', weight: 4, grams: [2500, 5000], perKg: 1440, pay: 260,
     stamina: 150, strength: 30, speed: 1.3, pattern: 'serpent', body: '#9ef0c8', fin: '#3bb98f', rarity: 'RARE',
   },
   {
-    id: 'grouper', name: 'RUST GROUPER', spot: 'wreck', weight: 30, grams: [2000, 5000], perKg: 235,
+    id: 'goby', name: 'AMBER GOBY', spot: 'kelp', weight: 18, grams: [200, 600], perKg: 560, pay: 30,
+    stamina: 40, strength: 12, speed: 2.8, pattern: 'goby', body: '#ffc46b', fin: '#b5622c', rarity: 'COMMON',
+  },
+  {
+    id: 'mullet', name: 'GLASS MULLET', spot: 'kelp', weight: 10, grams: [600, 1400], perKg: 720, pay: 60,
+    stamina: 60, strength: 15, speed: 2.9, pattern: 'mullet', body: '#d8f4f0', fin: '#8fbfc0', rarity: 'UNCOMMON',
+  },
+  {
+    id: 'grouper', name: 'RUST GROUPER', spot: 'wreck', weight: 30, grams: [2000, 5000], perKg: 235, pay: 110,
     stamina: 108, strength: 26, speed: 1.4, pattern: 'grouper', body: '#e8a06a', fin: '#a34f2c', rarity: 'COMMON',
   },
   {
-    id: 'jack', name: 'COPPER JACK', spot: 'wreck', weight: 20, grams: [1000, 2500], perKg: 274,
+    id: 'jack', name: 'COPPER JACK', spot: 'wreck', weight: 20, grams: [1000, 2500], perKg: 274, pay: 75,
     stamina: 92, strength: 22, speed: 2.4, pattern: 'jack', body: '#ffd166', fin: '#c98a2c', rarity: 'UNCOMMON',
   },
   {
-    id: 'eel', name: 'LANTERN EEL', spot: 'wreck', weight: 14, grams: [1500, 3000], perKg: 402,
+    id: 'eel', name: 'LANTERN EEL', spot: 'wreck', weight: 14, grams: [1500, 3000], perKg: 402, pay: 120,
     stamina: 128, strength: 30, speed: 1.1, pattern: 'eel', body: '#c0b6ff', fin: '#7a6cff', rarity: 'UNCOMMON',
   },
   {
-    id: 'shark', name: 'MAST SHARK', spot: 'wreck', weight: 3, grams: [8000, 16000], perKg: 686,
+    id: 'shark', name: 'MAST SHARK', spot: 'wreck', weight: 3, grams: [8000, 16000], perKg: 686, pay: 420,
     stamina: 220, strength: 44, speed: 0.9, pattern: 'shark', body: '#cfd8e0', fin: '#5d6b7a', rarity: 'RARE',
+  },
+  {
+    id: 'ray', name: 'DUSK RAY', spot: 'wreck', weight: 3, grams: [3000, 7000], perKg: 900, pay: 240,
+    stamina: 180, strength: 36, speed: 1.0, pattern: 'ray', body: '#b7a6d9', fin: '#5b4a86', rarity: 'RARE',
+  },
+  {
+    id: 'bass', name: 'IRON BASS', spot: 'wreck', weight: 18, grams: [1200, 2600], perKg: 320, pay: 80,
+    stamina: 100, strength: 24, speed: 1.8, pattern: 'bass', body: '#9fb6c4', fin: '#4a6472', rarity: 'COMMON',
   },
 ];
 
 /** Per-round tide: a delta on each species weight, in the species order above. Clamped at 1. */
 export const TIDE = [
-  { kelp: [0, 0, 0, 0], wreck: [0, 0, 0, 0] },
-  { kelp: [6, -4, -2, 0], wreck: [-6, 4, 2, 0] },
-  { kelp: [-6, 4, 2, 0], wreck: [6, -4, -2, 0] },
-  { kelp: [2, 2, -4, 0], wreck: [2, 2, -4, 0] },
-  { kelp: [0, -6, 2, 4], wreck: [0, -4, 2, 2] },
-  { kelp: [-4, 6, 0, -2], wreck: [-2, 6, 0, -2] },
-  { kelp: [8, -2, -6, 0], wreck: [4, -2, -2, 0] },
-  { kelp: [0, 4, 0, -4], wreck: [-4, 2, 0, 2] },
-  { kelp: [4, -6, 4, -2], wreck: [6, -2, -4, 0] },
-  { kelp: [-2, 2, 4, -4], wreck: [-6, 4, 4, -2] },
+  { kelp: [0, 0, 0, 0, 0, 0], wreck: [0, 0, 0, 0, 0, 0] },
+  { kelp: [6, -4, -2, 0, 2, 0], wreck: [-6, 4, 2, 0, 0, 2] },
+  { kelp: [-6, 4, 2, 0, -2, 2], wreck: [6, -4, -2, 0, 2, -2] },
+  { kelp: [2, 2, -4, 0, 0, 2], wreck: [2, 2, -4, 0, 2, 0] },
+  { kelp: [0, -6, 2, 4, 4, -2], wreck: [0, -4, 2, 2, 0, 2] },
+  { kelp: [-4, 6, 0, -2, 2, -2], wreck: [-2, 6, 0, -2, 2, 0] },
+  { kelp: [8, -2, -6, 0, -4, 2], wreck: [4, -2, -2, 0, 2, -2] },
+  { kelp: [0, 4, 0, -4, 2, 2], wreck: [-4, 2, 0, 2, -2, 2] },
+  { kelp: [4, -6, 4, -2, 0, 0], wreck: [6, -2, -4, 0, -2, 2] },
+  { kelp: [-2, 2, 4, -4, 2, -2], wreck: [-6, 4, 4, -2, 2, -2] },
 ];
+
+/**
+ * Weather: one condition a round, cycling with the round. Exact multipliers, all 1 = no change:
+ * wait = the bite timer, pull = the fish's fight strength, heat = the power sweet spot's width,
+ * hook = the hookset window.
+ */
+export const WEATHER = [
+  { id: 'clear', name: 'CLEAR', wait: 1, pull: 1, heat: 1, hook: 1 },
+  { id: 'crosswind', name: 'CROSSWIND', wait: 1.05, pull: 1.03, heat: 0.9, hook: 1 },
+  { id: 'rain', name: 'RAIN', wait: 0.8, pull: 1.08, heat: 1, hook: 1 },
+  { id: 'fog', name: 'FOG', wait: 1.15, pull: 0.95, heat: 0.95, hook: 0.8 },
+  { id: 'swell', name: 'SWELL', wait: 0.95, pull: 1.12, heat: 0.95, hook: 1 },
+];
+
+/**
+ * The graded strike streak: a landed fish extends it (a PERFECT hookset by 2), a lost one resets
+ * it. Its grade is the band its streak is in, and its multiplier is 1 + step x min(streak, max).
+ */
+export const STRIKE = {
+  step: 0.03,
+  maxStreak: 10,
+  grades: [
+    { min: 10, name: 'BLAZING' },
+    { min: 6, name: 'HOT' },
+    { min: 3, name: 'WARM' },
+    { min: 0, name: 'COLD' },
+  ],
+};
 
 /** Gear: tier 1 is the starter set. Cost is cents; the shop offers the next tier of each zone. */
 export const GEAR = {

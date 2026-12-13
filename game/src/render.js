@@ -5,9 +5,12 @@
 // on the field at once, and nothing is a modal.
 import {
   BRACKET, CAST, CASTS_PER_ROUND, FIELD, FIGHT, FONT, GEAR, GEAR_ZONES, GHOST_BASE, HOOK_WINDOW,
-  LINE_STRENGTH, PALETTE, ROUNDS, SPOTS, SPECIES,
+  LINE_STRENGTH, PALETTE, ROUNDS, SPOTS, SPECIES, STRIKE, WEATHER,
 } from './config.js';
-import { LAND_RATE, TIER_SCALE, bracketBands, bracketFor, evPerCast, forkPrices, ghostGain, meanFishValue, oddsFor, specCounts } from './math.js';
+import {
+  LAND_RATE, TIER_SCALE, bracketBands, bracketFor, evPerCast, forkPrices, ghostGain, meanFishValue,
+  oddsFor, specCounts, strikeGrade, strikeMultiplier,
+} from './math.js';
 import { drawBubbles, drawFish, drawKelp, drawWreck } from './fishart.js';
 
 const W = FIELD.width;
@@ -151,6 +154,53 @@ function water(ctx, t) {
   drawWreck(ctx, 1210, 712, t, 'rgba(201, 106, 61, 0.3)');
 }
 
+/** The round's weather on the water: rain streaks, fog banks, a wind-blown swell or a hard sun. */
+function weatherFX(ctx, t, weather) {
+  if (!weather) return;
+  if (weather.id === 'rain') {
+    ctx.strokeStyle = 'rgba(191, 239, 255, 0.35)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 60; i += 1) {
+      const x = ((i * 173 + t * 260) % (W + 120)) - 60;
+      const y = 100 + ((i * 97 + t * 620) % 560);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 6, y + 20);
+      ctx.stroke();
+    }
+  } else if (weather.id === 'fog') {
+    for (let i = 0; i < 4; i += 1) {
+      const y = 160 + i * 130 + Math.sin(t * 0.2 + i) * 10;
+      const fog = ctx.createLinearGradient(0, y - 50, 0, y + 50);
+      fog.addColorStop(0, 'rgba(253, 246, 223, 0)');
+      fog.addColorStop(0.5, 'rgba(253, 246, 223, 0.13)');
+      fog.addColorStop(1, 'rgba(253, 246, 223, 0)');
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, y - 50, W, 100);
+    }
+  } else if (weather.id === 'crosswind' || weather.id === 'swell') {
+    const amp = weather.id === 'swell' ? 14 : 8;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i += 1) {
+      const y = 140 + i * 120;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 16) {
+        const wy = y + Math.sin(x * 0.01 + t * (2.2 + i) + i) * amp;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+    }
+  } else {
+    const glow = ctx.createRadialGradient(1150, 96, 10, 1150, 96, 420);
+    glow.addColorStop(0, 'rgba(255, 243, 196, 0.3)');
+    glow.addColorStop(1, 'rgba(255, 243, 196, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(760, 0, 520, 516);
+  }
+}
+
 function header(ctx, run) {
   ctx.fillStyle = 'rgba(7, 36, 46, 0.92)';
   ctx.fillRect(0, 0, W, 96);
@@ -197,6 +247,7 @@ function specStrip(ctx, run) {
   x += chip(ctx, x, y, `ROUNDS ${counts.rounds}`, PALETTE.cyan);
   x += chip(ctx, x, y, `CASTS ${counts.casts}`, PALETTE.cyan);
   x += chip(ctx, x, y, `TIDE ${counts.tide}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `WEATHER ${run.weather.name}`, PALETTE.coral);
   x += chip(ctx, x, y, `CODEX ${counts.codex}`, PALETTE.gold);
   x += chip(ctx, x, y, `LINE ${LINE_STRENGTH[run.gear.line]} N`, PALETTE.coral);
   const proof = run.proof;
@@ -219,6 +270,13 @@ function hero(ctx, run, t) {
 
   // Spot heat: the cast's power against the spot's sweet spot, with the exact share.
   bar(ctx, x + 12, y + 82, 220, 8, run.spotHeat, PALETTE.lime, 'SPOT HEAT', `${Math.round(run.spotHeat * 100)}%`);
+  // The graded strike streak beside it: the grade, the exact multiplier, the bands.
+  font(ctx, 12, '800');
+  ctx.fillStyle = run.streak >= 10 ? PALETTE.gold : run.streak >= 6 ? PALETTE.coral : run.streak >= 3 ? PALETTE.lime : PALETTE.muted;
+  ctx.fillText(`STRIKE ${run.streak} ${strikeGrade(run.streak)} x${strikeMultiplier(run.streak).toFixed(2)}`, x + 250, y + 90);
+  font(ctx, 9, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText(STRIKE.grades.filter((g) => g.min > 0).reverse().map((g) => `${g.min} ${g.name}`).join('  '), x + 250, y + 104);
 
   // The rod and the line: one line from the rod tip to the fish. It sags with slack, pulls
   // straight with tension, and turns gold then red as it leaves its band and nears the snap.
@@ -393,7 +451,7 @@ function hero(ctx, run, t) {
   by += 30;
   font(ctx, 12, '700');
   ctx.fillStyle = PALETTE.cream;
-  ctx.fillText(`FISH PULL ${run.pull.toFixed(1)} N   QUALITY ${run.quality}`, bx, by);
+  ctx.fillText(`FISH PULL ${run.pull.toFixed(1)} N   QUALITY ${run.quality}   PAY ${fmtMoney(Math.round(run.fightPay))}`, bx, by);
   font(ctx, 11, '700');
   ctx.fillStyle = PALETTE.muted;
   ctx.fillText('HOLD SPACE: REEL   RELEASE: GIVE LINE', bx, by + 20);
@@ -424,7 +482,9 @@ function hero(ctx, run, t) {
     font(ctx, 12, '700');
     ctx.fillStyle = PALETTE.cream;
     ctx.fillText(`ROUND BANK ${fmtMoney(s.bank)}`, x + 344, y + 142);
-    ctx.fillText(`BRACKET ${s.bracket} (${s.score})`, x + 344, y + 162);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText(`BRACKET ${s.bracket} (${s.score}) PAID +${fmtMoney(s.payout)}`, x + 344, y + 162);
+    ctx.fillStyle = PALETTE.cream;
     ctx.fillText(`GHOST GAIN ${fmtMoney(s.ghostGain)}`, x + 344, y + 182);
     ctx.fillStyle = s.delta >= 0 ? PALETTE.green : PALETTE.coral;
     ctx.fillText(`RACE DELTA ${fmtSigned(s.delta)}`, x + 344, y + 202);
@@ -491,44 +551,39 @@ function oddsTable(ctx, run) {
   const w = 616;
   const h = 164;
   panel(ctx, x, y, w, h, 'ODDS TABLE   EXACT MATH   WEIGHT / SHARE');
-  const rows = [
-    ...oddsFor('kelp', run.round).map((r) => ({ ...r, spot: 'KELP' })),
-    ...oddsFor('wreck', run.round).map((r) => ({ ...r, spot: 'WRECK' })),
-  ];
-  font(ctx, 10, '700');
-  ctx.fillStyle = PALETTE.muted;
-  ctx.fillText('SPECIES', x + 16, y + 36);
-  ctx.fillText('SPOT', x + 180, y + 36);
-  ctx.textAlign = 'right';
-  ctx.fillText('W', x + 380, y + 36);
-  ctx.fillText('SHARE', x + 480, y + 36);
-  ctx.fillText('%', x + 580, y + 36);
-  ctx.textAlign = 'left';
-  rows.forEach((row, i) => {
-    const ry = y + 50 + i * 11.5;
-    font(ctx, 10, '700');
-    ctx.fillStyle = row.species.spot === run.spot ? PALETTE.cream : PALETTE.muted;
-    ctx.fillText(row.species.name, x + 16, ry);
-    ctx.fillStyle = row.spot === 'KELP' ? PALETTE.kelp : PALETTE.coral;
-    ctx.fillText(row.spot, x + 180, ry);
+  SPOTS.forEach((spot, col) => {
+    const cx = x + 16 + col * 300;
+    const rows = oddsFor(spot.id, run.round);
+    font(ctx, 10, '800');
+    ctx.fillStyle = col === 0 ? PALETTE.kelp : PALETTE.coral;
+    ctx.fillText(spot.name, cx, y + 36);
+    font(ctx, 8, '700');
+    ctx.fillStyle = PALETTE.muted;
     ctx.textAlign = 'right';
-    ctx.fillStyle = PALETTE.cream;
-    ctx.fillText(String(row.weight), x + 380, ry);
-    ctx.fillText(row.share.toFixed(3), x + 480, ry);
-    ctx.fillText(row.percent.toFixed(1), x + 580, ry);
+    ctx.fillText('W', cx + 160, y + 36);
+    ctx.fillText('SHARE', cx + 212, y + 36);
+    ctx.fillText('%', cx + 268, y + 36);
     ctx.textAlign = 'left';
+    rows.forEach((row, i) => {
+      const ry = y + 50 + i * 13;
+      font(ctx, 9, '700');
+      ctx.fillStyle = spot.id === run.spot ? PALETTE.cream : PALETTE.muted;
+      ctx.fillText(row.species.name, cx, ry);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = PALETTE.cream;
+      ctx.fillText(String(row.weight), cx + 160, ry);
+      ctx.fillText(row.share.toFixed(3), cx + 212, ry);
+      ctx.fillText(row.percent.toFixed(1), cx + 268, ry);
+      ctx.textAlign = 'left';
+    });
+    // The EV is shown as what it is: the odds-weighted mean fish value x the spot's land rate.
+    font(ctx, 9, '700');
+    ctx.fillStyle = col === 0 ? PALETTE.kelp : PALETTE.coral;
+    ctx.fillText(`EV ${fmtMoney(evPerCast(spot.id, run.round))} = ${fmtMoney(meanFishValue(spot.id, run.round))} x ${LAND_RATE[spot.id].toFixed(2)}`, cx, y + h - 20);
   });
-  // The EV is shown as what it is: the odds-weighted mean fish value x the spot's land rate.
-  font(ctx, 10, '700');
-  ctx.fillStyle = PALETTE.kelp;
-  ctx.fillText(`KELP ${fmtMoney(evPerCast('kelp', run.round))} = ${fmtMoney(meanFishValue('kelp', run.round))} x ${LAND_RATE.kelp.toFixed(2)}`, x + 16, y + h - 22);
-  ctx.fillStyle = PALETTE.coral;
-  ctx.fillText(`WRECK ${fmtMoney(evPerCast('wreck', run.round))} = ${fmtMoney(meanFishValue('wreck', run.round))} x ${LAND_RATE.wreck.toFixed(2)}`, x + 260, y + h - 22);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fillText('EV A CAST', x + 512, y + h - 22);
-  font(ctx, 9, '400');
+  font(ctx, 8, '400');
   ctx.fillStyle = PALETTE.muted;
-  ctx.fillText('SHARE = WEIGHT / SPOT TOTAL    % = 100 x SHARE    TIDE MOVES EACH ROUND', x + 16, y + h - 8);
+  ctx.fillText(`SHARE = WEIGHT / SPOT TOTAL    % = 100 x SHARE    TIDE MOVES EACH ROUND    ${run.weather.name}: BITE x${run.weather.wait} PULL x${run.weather.pull} HEAT x${run.weather.heat} HOOK x${run.weather.hook}`, x + 16, y + h - 7);
 }
 
 function ghost(ctx, run) {
@@ -564,7 +619,7 @@ function ghost(ctx, run) {
 function creel(ctx, run) {
   const x = 16;
   const y = 546;
-  const w = 384;
+  const w = 288;
   const h = 166;
   panel(ctx, x, y, w, h, 'CREEL   LANDED / LOST');
   font(ctx, 12, '700');
@@ -591,9 +646,9 @@ function creel(ctx, run) {
 }
 
 function gearShop(ctx, run) {
-  const x = 406;
+  const x = 316;
   const y = 546;
-  const w = 424;
+  const w = 340;
   const h = 166;
   panel(ctx, x, y, w, h, 'GEAR ZONES   [Q] ROD [W] LINE [E] HOOK [R] REEL');
   GEAR_ZONES.forEach((zone, i) => {
@@ -620,25 +675,59 @@ function gearShop(ctx, run) {
 }
 
 function codex(ctx, run) {
-  const x = 836;
+  const x = 668;
   const y = 546;
-  const w = 428;
+  const w = 288;
   const h = 166;
   panel(ctx, x, y, w, h, 'CODEX   SPECIES SEEN');
   SPECIES.forEach((species, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
-    const ex = x + 12 + col * 208;
-    const ey = y + 40 + row * 30;
+    const ex = x + 10 + col * 138;
+    const ey = y + 36 + row * 21;
     const known = run.codex[species.id];
-    if (known) drawFish(ctx, species, ex + 10, ey - 4, 20, i, false);
-    font(ctx, 11, '800');
+    if (known) drawFish(ctx, species, ex + 8, ey - 4, 16, i, false);
+    font(ctx, 9, '800');
     ctx.fillStyle = known ? (species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream) : PALETTE.muted;
-    ctx.fillText(known ? species.name : '??? ??? ???', ex + 26, ey);
-    font(ctx, 10, '700');
+    ctx.fillText(known ? species.name : '??? ???', ex + 20, ey);
+    font(ctx, 8, '700');
     ctx.fillStyle = PALETTE.muted;
-    ctx.fillText(known ? `x${known.count}  BEST ${known.best} g` : `${species.spot.toUpperCase()}`, ex + 26, ey + 12);
+    ctx.fillText(known ? `x${known.count} BEST ${known.best}g` : species.spot.toUpperCase(), ex + 20, ey + 9);
   });
+}
+
+function journal(ctx, run) {
+  const x = 968;
+  const y = 546;
+  const w = 296;
+  const h = 166;
+  panel(ctx, x, y, w, h, 'JOURNAL   ROUND BY ROUND');
+  font(ctx, 9, '700');
+  if (run.journal.length === 0) {
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText('NO ENTRIES YET: ONE A ROUND', x + 10, y + 36);
+  }
+  run.journal.forEach((entry, i) => {
+    const ly = y + 36 + i * 12;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(`R${entry.round + 1}`, x + 10, ly);
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText(entry.weather.slice(0, 5), x + 28, ly);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(fmtMoney(entry.bank), x + 176, ly);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText(entry.bracket, x + 190, ly);
+    ctx.fillStyle = entry.delta >= 0 ? PALETTE.green : PALETTE.coral;
+    ctx.fillText(fmtSigned(entry.delta), x + w - 8, ly);
+    ctx.textAlign = 'left';
+  });
+  if (run.journal.length > 0) {
+    const best = run.journal.reduce((a, b) => (b.streak > a.streak ? b : a));
+    font(ctx, 8, '700');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(`BEST STREAK x${best.streak}   PAYOUTS ${fmtMoney(run.payoutTotal)}`, x + 10, y + h - 7);
+  }
 }
 
 function endCard(ctx, run) {
@@ -695,6 +784,7 @@ export function drawFrame(ctx, run, t, screen) {
   creel(ctx, run);
   gearShop(ctx, run);
   codex(ctx, run);
+  journal(ctx, run);
   if (screen === 'title') {
     ctx.fillStyle = 'rgba(7, 36, 46, 0.55)';
     ctx.fillRect(0, 0, W, H);

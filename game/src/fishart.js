@@ -9,6 +9,9 @@ const SHAPE = {
   wrasse: { bulk: 0.72, head: 0.86, tail: 'round' },
   grouper: { bulk: 1.0, head: 1.02, tail: 'square' },
   jack: { bulk: 0.66, head: 0.95, tail: 'fork' },
+  goby: { bulk: 0.74, head: 1.05, tail: 'round' },
+  mullet: { bulk: 0.62, head: 0.9, tail: 'fork' },
+  bass: { bulk: 0.86, head: 0.97, tail: 'fan' },
 };
 
 function eye(ctx, x, y, r) {
@@ -117,6 +120,43 @@ function marks(ctx, pattern, L, h, color, bodyHead) {
       ctx.beginPath();
       ctx.moveTo(-L * 0.4, h * 0.1);
       ctx.quadraticCurveTo(0, -h * 0.1, L * 0.42, -h * 0.02);
+      ctx.stroke();
+      break;
+    case 'goby':
+      // A big-headed bottom fish: blotched saddles and a dark cheek bar.
+      ctx.globalAlpha = 0.45;
+      for (let i = 0; i < 4; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(-L * 0.32 + i * L * 0.16, -h * 0.1, h * 0.16, h * 0.28, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(L * 0.18, -h, L * 0.06, h * 2);
+      break;
+    case 'mullet':
+      // A pale shoaler: a bright lateral line over faint vertical bars.
+      ctx.globalAlpha = 0.3;
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillRect(-L * 0.38 + i * L * 0.13, -h, L * 0.03, h * 2);
+      }
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.4, -h * 0.02);
+      ctx.lineTo(L * 0.4, -h * 0.08);
+      ctx.stroke();
+      break;
+    case 'bass':
+      // A bronzy bass: a strong lateral line and dark vertical bars.
+      ctx.globalAlpha = 0.4;
+      for (let i = 0; i < 5; i += 1) {
+        ctx.fillRect(-L * 0.34 + i * L * 0.14, -h, L * 0.04, h * 2);
+      }
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.42, 0);
+      ctx.quadraticCurveTo(0, -h * 0.06, L * 0.4, -h * 0.04);
       ctx.stroke();
       break;
     default: // darter: three bars and a scatter of speckles
@@ -282,6 +322,65 @@ function ribbon(ctx, species, L, H, t) {
   eye(ctx, headX - H * 0.14, headY + H * 0.14, Math.max(1.5, L * 0.018));
 }
 
+/** The ray: a flat diamond disc with sweeping wings, two eyes on top and a whip tail. */
+function ray(ctx, species, L, H, t) {
+  const flap = Math.sin(t * 2.2 + L) * 0.14;
+  const w = H * (0.8 + flap);
+  ctx.save();
+  ctx.rotate(Math.sin(t * 1.6 + L) * 0.04);
+  // The whip tail, trailing behind the disc.
+  ctx.strokeStyle = species.fin;
+  ctx.lineWidth = Math.max(1.5, L * 0.022);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.3, 0);
+  ctx.quadraticCurveTo(-L * 0.42, Math.sin(t * 2) * H * 0.1, -L * 0.52, H * 0.12 + Math.sin(t * 2 + 1) * H * 0.06);
+  ctx.stroke();
+  // The disc: a pointed snout at the right, wings swept back to a notched tail.
+  ctx.fillStyle = species.body;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.5, 0);
+  ctx.quadraticCurveTo(L * 0.08, -w, -L * 0.32, -H * 0.16);
+  ctx.quadraticCurveTo(-L * 0.18, 0, -L * 0.32, H * 0.16);
+  ctx.quadraticCurveTo(L * 0.08, w, L * 0.5, 0);
+  ctx.fill();
+  // Spots over the back, clipped to the disc.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(L * 0.5, 0);
+  ctx.quadraticCurveTo(L * 0.08, -w, -L * 0.32, -H * 0.16);
+  ctx.quadraticCurveTo(-L * 0.18, 0, -L * 0.32, H * 0.16);
+  ctx.quadraticCurveTo(L * 0.08, w, L * 0.5, 0);
+  ctx.clip();
+  ctx.fillStyle = species.fin;
+  ctx.globalAlpha = 0.35;
+  for (let i = 0; i < 7; i += 1) {
+    ctx.beginPath();
+    ctx.arc(-L * 0.22 + (i % 4) * L * 0.14, -H * 0.24 + Math.floor(i / 4) * H * 0.3, H * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A lighter belly under the leading edge.
+  ctx.globalAlpha = 1;
+  const belly = ctx.createLinearGradient(0, -w, 0, w);
+  belly.addColorStop(0, 'rgba(255,255,255,0.16)');
+  belly.addColorStop(1, 'rgba(7,36,46,0.2)');
+  ctx.fillStyle = belly;
+  ctx.fillRect(-L * 0.4, -w, L, w * 2);
+  ctx.restore();
+  // Two eyes on top of the head, and the gill slits under the disc.
+  eye(ctx, L * 0.3, -H * 0.1, Math.max(1.8, L * 0.026));
+  eye(ctx, L * 0.3, H * 0.1, Math.max(1.8, L * 0.026));
+  ctx.strokeStyle = 'rgba(7, 36, 46, 0.4)';
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < 3; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.22 - i * L * 0.05, H * 0.06);
+    ctx.lineTo(L * 0.18 - i * L * 0.05, H * 0.16);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawFish(ctx, species, x, y, size, t, flip) {
   ctx.save();
   ctx.translate(x, y);
@@ -292,6 +391,7 @@ export function drawFish(ctx, species, x, y, size, t, flip) {
   const H = size * 0.55;
   if (species.pattern === 'serpent' || species.pattern === 'eel') ribbon(ctx, species, L, H, t);
   else if (species.pattern === 'shark') shark(ctx, species, L, H, t);
+  else if (species.pattern === 'ray') ray(ctx, species, L, H, t);
   else roundFish(ctx, species, L, H, t);
   ctx.restore();
 }
