@@ -830,27 +830,61 @@ export function drawFrame(ctx, run, t, screen) {
   codex(ctx, run);
   journal(ctx, run);
   if (screen === 'title') {
-    ctx.fillStyle = 'rgba(7, 36, 46, 0.55)';
+    // The title gets a panel of its own over the play field, so its text never sits on other panels' text.
+    ctx.fillStyle = 'rgba(7, 36, 46, 0.6)';
     ctx.fillRect(0, 0, W, H);
-    font(ctx, 64, '800');
-    ctx.fillStyle = PALETTE.cream;
+    const tx = 300;
+    const ty = 150;
+    const tw = 680;
+    const th = 380;
+    ctx.fillStyle = 'rgba(7, 36, 46, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, tw, th, 8);
+    ctx.fill();
+    panel(ctx, tx, ty, tw, th, 'CAST OFF');
     ctx.textAlign = 'center';
-    ctx.fillText('HOOK & SCALE', W / 2, 300);
-    font(ctx, 18, '700');
-    ctx.fillStyle = PALETTE.cyan;
-    ctx.fillText(`A FISHING DAY IN ${ROUNDS} ROUNDS: ${ROUNDS * CASTS_PER_ROUND} CASTS, 90 TO 120 MINUTES`, W / 2, 336);
-    font(ctx, 20, '800');
-    ctx.fillStyle = PALETTE.gold;
-    ctx.fillText('PRESS SPACE TO SAIL', W / 2, 430);
-    font(ctx, 13, '700');
+    font(ctx, 56, '800');
     ctx.fillStyle = PALETTE.cream;
-    ctx.fillText('SPACE: CAST / LOCK / HOOK   HOLD SPACE: REEL   1 / 2: FORK   Q W E R: GEAR', W / 2, 470);
-    if (run.profile && run.profile.days > 0) {
+    ctx.fillText('HOOK & SCALE', W / 2, ty + 86);
+    font(ctx, 15, '700');
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText(`A FISHING DAY IN ${ROUNDS} ROUNDS: ${ROUNDS * CASTS_PER_ROUND} CASTS, 90 TO 120 MINUTES`, W / 2, ty + 118);
+    font(ctx, 22, '800');
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText('PRESS SPACE TO SAIL', W / 2, ty + 174);
+    font(ctx, 12, '700');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText('SPACE: CAST / LOCK / HOOK   HOLD SPACE: REEL   1 / 2: FORK   Q W E R: GEAR', W / 2, ty + 204);
+    if (run.profile) {
       const poll = tierPoll(run.profile);
-      font(ctx, 12, '700');
-      ctx.fillStyle = PALETTE.muted;
-      ctx.fillText(`PROFILE: ${run.profile.days} DAYS SAILED   BEST BANK ${fmtMoney(run.profile.bestBank)}   TIER POLL ${poll.rows.map((r) => `${r.tier} ${Math.round(r.share * 100)}%`).join('  ')}`, W / 2, 508);
+      const colors = { S: PALETTE.lime, A: PALETTE.gold, B: PALETTE.cyan, C: PALETTE.coral };
+      font(ctx, 12, '800');
+      ctx.fillStyle = PALETTE.cream;
+      ctx.fillText(`CAREER   ${run.profile.days} DAYS SAILED   BEST BANK ${fmtMoney(run.profile.bestBank)}   BEST STREAK x${run.profile.bestStreak}`, W / 2, ty + 244);
+      if (poll.total) {
+        // The poll as one bar, each tier's share exact from the counts, then the same shares as text.
+        const bw = tw - 120;
+        const bx = W / 2 - bw / 2;
+        let px = bx;
+        for (const row of poll.rows) {
+          const sw = row.share * bw;
+          if (sw <= 0) continue;
+          ctx.fillStyle = colors[row.tier];
+          ctx.fillRect(px, ty + 262, Math.max(1, sw - 1), 10);
+          px += sw;
+        }
+        font(ctx, 11, '800');
+        ctx.fillStyle = PALETTE.muted;
+        ctx.fillText(`TIER POLL ${poll.rows.map((r) => `${r.tier} ${r.count} ${Math.round(r.share * 100)}%`).join('   ')}`, W / 2, ty + 294);
+      } else {
+        font(ctx, 11, '800');
+        ctx.fillStyle = PALETTE.muted;
+        ctx.fillText('TIER POLL: NO DAYS YET, THIS IS DAY 1', W / 2, ty + 272);
+      }
     }
+    font(ctx, 12, '700');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText('EVERY NUMBER ON SCREEN RECOMPUTES FROM THE LANDING LOG: IF THE PROOF FAILS, THE DAY FAILS.', W / 2, ty + th - 22);
     ctx.textAlign = 'left';
   }
 }

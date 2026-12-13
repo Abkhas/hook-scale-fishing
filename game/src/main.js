@@ -10,7 +10,7 @@ import { createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { recomputeProof } from './math.js';
 import { stageShot } from './shots.js';
-import { loadProfile, recordDay, saveProfile } from './profile.js';
+import { loadProfile, recordDay, saveProfile, stageProfile } from './profile.js';
 
 const MAX_FRAME = 0.25;
 
@@ -23,12 +23,14 @@ const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+// ?profile=empty starts the day with no career, so the first-day screens can be seen and shot.
+const startEmpty = params.get('profile') === 'empty';
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const api = createRun(createRandom(seed));
 const run = api.run;
-run.profile = loadProfile();
+run.profile = startEmpty ? stageProfile(0, {}) : loadProfile();
 const renderer = createRenderer(canvas);
 
 /** Recompute the proof from the run's own log; the same function serves mid-run and the end. */
@@ -62,7 +64,9 @@ function handleInput(input) {
   if (screen === 'title') {
     if (press) {
       screen = 'play';
-      status.textContent = `Round 1 of ${ROUNDS}. Choose a spot with 1 or 2, then cast with Space.`;
+      // An empty career is still a day: it is counted when it closes, so the day number is 1.
+      const day = run.profile.days + 1;
+      status.textContent = `Round 1 of ${ROUNDS}, day ${day}. Choose a spot with 1 or 2, then cast with Space.`;
     }
     return;
   }
