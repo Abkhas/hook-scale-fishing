@@ -1,0 +1,100 @@
+// The exact math: the priced fork's EV a cast, the bracket formula, the ghost creel's delta,
+// the spec-strip counts and the end proof. Every number is a deterministic function of the
+// inputs, so the proof can recompute the whole run from its own log and answer PASS or FAIL.
+import { BRACKET, GHOST_BASE, SPECIES, SPOTS, TIDE } from './config.js';
+
+/** Weighted odds for a spot in a round: every species' weight after the tide, total, and share. */
+export function oddsFor(spotId, round) {
+  const spot = SPOTS.find((s) => s.id === spotId);
+  const list = SPECIES.filter((s) => s.spot === spotId);
+  const tide = TIDE[round % TIDE.length][spotId];
+  const rows = list.map((s, index) => {
+    const weight = Math.max(1, s.weight + tide[index]);
+    return { species: s, weight };
+  });
+  const total = rows.reduce((sum, r) => sum + r.weight, 0);
+  return rows.map((r) => ({ ...r, share: r.weight / total, percent: (100 * r.weight) / total }));
+}
+
+/** A fish's value in cents: its mean grams at its cents a kilogram. */
+export function meanValueCents(species) {
+  const grams = (species.grams[0] + species.grams[1]) / 2;
+  return (grams / 1000) * species.perKg;
+}
+
+/** Land rate a spot's casts are priced at (the share of hooked fish that make it in). */
+export const LAND_RATE = { kelp: 0.95, wreck: 0.9 };
+
+/** Exact EV a cast, in cents, for a spot in a round: mean fish value x land rate. */
+export function evPerCast(spotId, round) {
+  const rows = oddsFor(spotId, round);
+  const mean = rows.reduce((sum, r) => sum + r.share * meanValueCents(r.species), 0);
+  return mean * LAND_RATE[spotId];
+}
+
+/** The bracket formula: hook plus scale, counts in, tier out. */
+export function bracketFor(hook, scale) {
+  const score = BRACKET.hookBase + hook + BRACKET.scaleBase + scale;
+  let tier = 'C';
+  for (const band of BRACKET.tiers) {
+    if (score >= band.min) {
+      tier = band.tier;
+      break;
+    }
+  }
+  return { hook, scale, score, tier };
+}
+
+export const TIER_SCALE = { S: 1400, A: 1100, B: 900, C: 700 };
+
+/** The ghost creel's purse after a round, in cents: base by round plus the bracket tier. */
+export function ghostGain(round, tier) {
+  return GHOST_BASE[round % GHOST_BASE.length] + TIER_SCALE[tier];
+}
+
+/** Exact delta: positive means the player's creel is ahead of the ghost. */
+export function ghostDelta(playerBank, ghostBank) {
+  return playerBank - ghostBank;
+}
+
+/** Spec-strip counts: what the run is made of, counted from the data alone. */
+export function specCounts(codexKnown) {
+  const gearItems = 4 * 4;
+  return {
+    species: SPECIES.length,
+    spots: SPOTS.length,
+    gear: gearItems,
+    codex: `${codexKnown}/${SPECIES.length}`,
+  };
+}
+
+/**
+ * The end proof: recompute the bank, the bracket and the ghost from the run's landing log and
+ * compare each with what the run recorded. Returns every line with its expected and found value.
+ */
+export function recomputeProof(run) {
+  const lines = [];
+  const add = (name, expected, found) => {
+    lines.push({ name, expected, found, ok: expected === found });
+  };
+  let bank = 0;
+  const seen = new Set();
+  for (const landing of run.log) {
+    bank += landing.value;
+    seen.add(landing.species);
+  }
+  add('BANK', bank - (run.spent ?? 0), run.bank);
+  const hook = run.landed + run.perfects;
+  add('HOOK', hook, run.hook);
+  const scale = run.kills + run.rareKills;
+  add('SCALE', scale, run.scale);
+  const bracket = bracketFor(hook, scale);
+  add('BRACKET', bracket.tier, run.bracket);
+  let ghost = 0;
+  for (let round = 0; round < run.rounds; round += 1) ghost += ghostGain(round, run.ghostTiers[round] ?? 'C');
+  add('GHOST', ghost, run.ghostBank);
+  add('DELTA', bank - (run.spent ?? 0) - ghost, run.delta);
+  add('CODEX', seen.size, run.speciesSeen);
+  const pass = lines.every((line) => line.ok);
+  return { lines, pass };
+}

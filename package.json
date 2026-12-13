@@ -1,0 +1,6 @@
+{
+  "name": "hook-scale",
+  "private": true,
+  "type": "module",
+  "description": "HOOK & SCALE: a dense 2D fishing game with an exact-math priced fork"
+}

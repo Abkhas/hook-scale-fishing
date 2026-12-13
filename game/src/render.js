@@ -1,0 +1,578 @@
+// Everything drawn, one zone at a time on the fixed 1280x720 field: the water behind it all,
+// the header and spec strip, the live cast hero (spot heat, power ring, hook ring, tension and
+// stamina with exact numbers), the priced fork, the one odds table, the ghost creel race, the
+// creel, the gear shop, the codex, and the end proof. Bright, dense and legible: every zone is
+// on the field at once, and nothing is a modal.
+import {
+  CAST, CASTS_PER_ROUND, FIELD, FONT, GEAR, GEAR_ZONES, HOOK_WINDOW, LINE_STRENGTH,
+  PALETTE, ROUNDS, SPOTS, SPECIES,
+} from './config.js';
+import { bracketFor, evPerCast, oddsFor, specCounts } from './math.js';
+import { drawFish, drawKelp, drawWreck } from './fishart.js';
+
+const W = FIELD.width;
+const H = FIELD.height;
+
+function font(ctx, size, weight = '400') {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+}
+
+export function fmtMoney(cents) {
+  const sign = cents < 0 ? '-' : '';
+  const v = Math.abs(cents) / 100;
+  const whole = Math.floor(v);
+  const frac = Math.round((v - whole) * 100);
+  return `${sign}$${whole.toLocaleString('en-US')}.${String(frac).padStart(2, '0')}`;
+}
+
+function fmtSigned(cents) {
+  return `${cents >= 0 ? '+' : ''}${fmtMoney(cents)}`;
+}
+
+function panel(ctx, x, y, w, h, title) {
+  ctx.fillStyle = 'rgba(7, 36, 46, 0.8)';
+  ctx.strokeStyle = 'rgba(92, 225, 230, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+  if (title) {
+    font(ctx, 12, '700');
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText(title, x + 12, y + 20);
+  }
+}
+
+function bar(ctx, x, y, w, h, share, color, label, value) {
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 4);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, Math.max(0, Math.min(1, share)) * w, h, 4);
+  ctx.fill();
+  if (label) {
+    font(ctx, 11, '700');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(label, x, y - 5);
+    if (value) {
+      ctx.textAlign = 'right';
+      ctx.fillText(value, x + w, y - 5);
+      ctx.textAlign = 'left';
+    }
+  }
+}
+
+function chip(ctx, x, y, text, color) {
+  font(ctx, 11, '700');
+  const w = ctx.measureText(text).width + 14;
+  ctx.fillStyle = 'rgba(7, 36, 46, 0.7)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 20, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fillText(text, x + 7, y + 14);
+  return w + 6;
+}
+
+function water(ctx, t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, 110);
+  sky.addColorStop(0, PALETTE.skyTop);
+  sky.addColorStop(1, PALETTE.skyLow);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, 110);
+  const sea = ctx.createLinearGradient(0, 110, 0, H);
+  sea.addColorStop(0, PALETTE.waterTop);
+  sea.addColorStop(0.35, PALETTE.waterMid);
+  sea.addColorStop(1, PALETTE.waterDeep);
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 110, W, H - 110);
+  ctx.fillStyle = 'rgba(255, 209, 102, 0.28)';
+  ctx.beginPath();
+  ctx.arc(1150, 168, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 7; i += 1) {
+    const y = 150 + i * 82;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 16) {
+      const wy = y + Math.sin(x * 0.012 + t * 1.2 + i) * 6;
+      if (x === 0) ctx.moveTo(x, wy);
+      else ctx.lineTo(x, wy);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+  for (let i = 0; i < 5; i += 1) {
+    const x = ((i * 263 + t * 14) % (W + 200)) - 100;
+    ctx.beginPath();
+    ctx.ellipse(x, 250 + i * 90, 60, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawKelp(ctx, 120, 700, 150, t, 'rgba(126, 217, 87, 0.35)');
+  drawKelp(ctx, 560, 712, 120, t + 1, 'rgba(126, 217, 87, 0.25)');
+  drawWreck(ctx, 1210, 712, t, 'rgba(201, 106, 61, 0.3)');
+}
+
+function header(ctx, run) {
+  ctx.fillStyle = 'rgba(7, 36, 46, 0.92)';
+  ctx.fillRect(0, 0, W, 96);
+  ctx.fillStyle = PALETTE.cream;
+  font(ctx, 26, '800');
+  ctx.fillText('HOOK', 20, 34);
+  const hw = ctx.measureText('HOOK').width;
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.fillText('&', 20 + hw + 8, 34);
+  const aw = ctx.measureText('&').width;
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText('SCALE', 20 + hw + aw + 16, 34);
+  font(ctx, 11, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText('A FISHING DAY IN EIGHT ROUNDS', 20, 52);
+  const bracket = bracketFor(run.hook, run.scale);
+  font(ctx, 13, '700');
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText(`ROUND ${run.round + 1}/${ROUNDS}`, 250, 32);
+  ctx.fillText(`CAST ${Math.min(run.cast + (run.phase === 'aim' ? 1 : 0), CASTS_PER_ROUND)}/${CASTS_PER_ROUND}`, 250, 52);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillText(`BRACKET ${bracket.tier}  ${bracket.score} = HOOK ${run.hook} + SCALE ${run.scale}`, 250, 74);
+  ctx.textAlign = 'right';
+  font(ctx, 20, '800');
+  ctx.fillStyle = PALETTE.lime;
+  ctx.fillText(`BANK ${fmtMoney(run.bank)}`, W - 20, 32);
+  font(ctx, 13, '700');
+  ctx.fillStyle = run.delta >= 0 ? PALETTE.green : PALETTE.coral;
+  ctx.fillText(`GHOST ${fmtMoney(run.ghostBank)}  DELTA ${fmtSigned(run.delta)}`, W - 20, 52);
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText(`SEED ${run.seed}   GEAR ${GEAR_ZONES.reduce((s, z) => s + run.gear[z] + 1, 0)}/16`, W - 20, 72);
+  ctx.textAlign = 'left';
+}
+
+function specStrip(ctx, run) {
+  const counts = specCounts(run.speciesSeen);
+  let x = 20;
+  const y = 104;
+  x += chip(ctx, x, y, `SPECIES ${counts.species}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `SPOTS ${counts.spots}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `GEAR ${counts.gear}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `ROUNDS ${ROUNDS}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `CASTS ${ROUNDS * CASTS_PER_ROUND}`, PALETTE.cyan);
+  x += chip(ctx, x, y, `CODEX ${counts.codex}`, PALETTE.gold);
+  x += chip(ctx, x, y, `LINE ${LINE_STRENGTH[run.gear.line]} N`, PALETTE.coral);
+}
+
+function hero(ctx, run, t) {
+  const x = 16;
+  const y = 134;
+  const w = 620;
+  const h = 406;
+  panel(ctx, x, y, w, h, 'LIVE CAST   SPACE: CAST / LOCK / HOOK / REEL (HOLD)');
+  const spot = SPOTS.find((s) => s.id === run.spot);
+  font(ctx, 14, '800');
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText(spot.name, x + 12, y + 42);
+  font(ctx, 11, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText(`DEPTH ${Math.round(spot.depth * 100)}%   RISK ${spot.risk}`, x + 12, y + 58);
+
+  // Spot heat: the cast's power against the spot's sweet spot, with the exact share.
+  bar(ctx, x + 12, y + 82, 220, 8, run.spotHeat, PALETTE.lime, 'SPOT HEAT', `${Math.round(run.spotHeat * 100)}%`);
+
+  // The rod and the line: a line always leaves the rod for the fish (or the open water).
+  ctx.strokeStyle = PALETTE.cream;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + 24, y + 118);
+  ctx.quadraticCurveTo(x + 150, y + 96, x + 300, y + 150);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(253, 246, 223, 0.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 300, y + 150);
+  ctx.quadraticCurveTo(x + 200, y + 220, x + 170, y + 320);
+  ctx.stroke();
+
+  const cx = x + 150;
+  const cy = y + 240;
+
+  // The power ring: a sweeping arc around the ring, the marker at the spot's depth.
+  if (run.phase === 'power' || run.phase === 'aim') {
+    ctx.strokeStyle = 'rgba(253, 246, 223, 0.25)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.cyan;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 104, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (run.phase === 'power' ? run.power : 0)) / 100);
+    ctx.stroke();
+    const target = -Math.PI / 2 + Math.PI * 2 * spot.depth;
+    ctx.strokeStyle = PALETTE.lime;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(target) * 92, cy + Math.sin(target) * 92);
+    ctx.lineTo(cx + Math.cos(target) * 116, cy + Math.sin(target) * 116);
+    ctx.stroke();
+  }
+
+  // The hook ring: shrinks from the outside in; the band is the hookset window.
+  if (run.phase === 'hook') {
+    const ideal = CAST.hookShrink * (1 - CAST.perfectShare);
+    const band = HOOK_WINDOW[run.gear.hook] / 2;
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)';
+    ctx.lineWidth = Math.max(3, band * 2);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ideal, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1, run.hookRing), 0, Math.PI * 2);
+    ctx.stroke();
+    font(ctx, 12, '800');
+    ctx.fillStyle = PALETTE.gold;
+    ctx.textAlign = 'center';
+    ctx.fillText('SPACE: SET THE HOOK', cx, cy + 130);
+    ctx.textAlign = 'left';
+  }
+
+  // The fish on the line: the hooked species, or a shadow while waiting.
+  if (run.fish) {
+    drawFish(ctx, run.fish.species, x + 300, y + 150, 96, t, false);
+  } else {
+    ctx.fillStyle = 'rgba(7, 36, 46, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + 300, y + 150, 46, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // The fight: tension against the line, stamina against the fish, slack against the hook.
+  const bx = x + 330;
+  const bw = 270;
+  let by = y + 240;
+  bar(ctx, bx, by, bw, 10, run.tension / LINE_STRENGTH[run.gear.line], PALETTE.red, 'TENSION N', `${run.tension.toFixed(1)} / ${LINE_STRENGTH[run.gear.line]}`);
+  by += 38;
+  bar(ctx, bx, by, bw, 10, run.staminaLeft / (run.fish ? run.fish.species.stamina : 100), PALETTE.cyan, 'STAMINA', `${run.staminaLeft.toFixed(0)} / ${run.fish ? run.fish.species.stamina : 100}`);
+  by += 38;
+  bar(ctx, bx, by, bw, 10, run.slack / 3, PALETTE.gold, 'SLACK S', `${run.slack.toFixed(1)} / 3.0`);
+  by += 30;
+  font(ctx, 12, '700');
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText(`FISH PULL ${run.pull.toFixed(1)} N   QUALITY ${run.quality}`, bx, by);
+  font(ctx, 11, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText('HOLD SPACE: REEL   RELEASE: GIVE LINE', bx, by + 20);
+
+  // Prompts and the toast.
+  font(ctx, 16, '800');
+  ctx.fillStyle = PALETTE.gold;
+  let prompt = '';
+  if (run.phase === 'aim') prompt = 'PRESS SPACE: CAST';
+  else if (run.phase === 'power') prompt = `SPACE: LOCK POWER  ${Math.round(run.power)}%`;
+  else if (run.phase === 'wait') prompt = 'WAITING FOR A BITE...';
+  else if (run.phase === 'land') prompt = run.roundDone ? 'SPACE: NEXT ROUND' : run.result ? `${run.result}  SPACE: CAST` : '';
+  if (prompt) ctx.fillText(prompt, x + 12, y + h - 48);
+  font(ctx, 12, '700');
+  ctx.fillStyle = PALETTE.cream;
+  if (run.toast) ctx.fillText(run.toast, x + 12, y + h - 24);
+
+  // The round summary sits in the hero when a round ends, never as a modal.
+  if (run.roundDone && !run.over) {
+    const s = run.roundSummary;
+    ctx.fillStyle = 'rgba(7, 36, 46, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(x + 330, y + 96, 276, 130, 8);
+    ctx.fill();
+    font(ctx, 14, '800');
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText(`ROUND ${s.round + 1} CLOSED`, x + 344, y + 120);
+    font(ctx, 12, '700');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(`ROUND BANK ${fmtMoney(s.bank)}`, x + 344, y + 142);
+    ctx.fillText(`BRACKET ${s.bracket} (${s.score})`, x + 344, y + 162);
+    ctx.fillText(`GHOST GAIN ${fmtMoney(s.ghostGain)}`, x + 344, y + 182);
+    ctx.fillStyle = s.delta >= 0 ? PALETTE.green : PALETTE.coral;
+    ctx.fillText(`RACE DELTA ${fmtSigned(s.delta)}`, x + 344, y + 202);
+  }
+}
+
+function fork(ctx, run) {
+  const x = 648;
+  const y = 134;
+  const w = 616;
+  const h = 110;
+  panel(ctx, x, y, w, h, 'PRICED FORK   EV A CAST   [1] / [2] CHOOSE');
+  const chosen = run.chosen;
+  SPOTS.forEach((spot, i) => {
+    const ry = y + 28 + i * 38;
+    const ev = evPerCast(spot.id, run.round);
+    const isChosen = chosen === spot.id;
+    ctx.fillStyle = isChosen ? 'rgba(200, 245, 90, 0.12)' : 'rgba(255, 93, 93, 0.08)';
+    ctx.beginPath();
+    ctx.roundRect(x + 10, ry, w - 20, 32, 6);
+    ctx.fill();
+    font(ctx, 13, '800');
+    ctx.fillStyle = isChosen ? PALETTE.lime : PALETTE.muted;
+    ctx.fillText(`${i + 1}. ${spot.name}`, x + 20, ry + 21);
+    font(ctx, 12, '700');
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isChosen ? PALETTE.cream : PALETTE.muted;
+    ctx.fillText(`EV ${fmtMoney(ev)} / CAST`, x + w - 20, ry + 21);
+    ctx.textAlign = 'left';
+    if (isChosen) {
+      font(ctx, 11, '800');
+      ctx.fillStyle = PALETTE.lime;
+      ctx.fillText('CASTING', x + 210, ry + 21);
+    } else {
+      ctx.strokeStyle = 'rgba(255, 93, 93, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 172, ry + 16);
+      ctx.lineTo(x + 300, ry + 16);
+      ctx.stroke();
+      font(ctx, 10, '800');
+      ctx.fillStyle = PALETTE.red;
+      ctx.fillText('DELETED (STUB)', x + 310, ry + 20);
+    }
+  });
+}
+
+function oddsTable(ctx, run) {
+  const x = 648;
+  const y = 250;
+  const w = 616;
+  const h = 170;
+  panel(ctx, x, y, w, h, 'ODDS TABLE   EXACT MATH   WEIGHT / SHARE');
+  const rows = [
+    ...oddsFor('kelp', run.round).map((r) => ({ ...r, spot: 'KELP' })),
+    ...oddsFor('wreck', run.round).map((r) => ({ ...r, spot: 'WRECK' })),
+  ];
+  font(ctx, 10, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText('SPECIES', x + 16, y + 38);
+  ctx.fillText('SPOT', x + 180, y + 38);
+  ctx.textAlign = 'right';
+  ctx.fillText('W', x + 380, y + 38);
+  ctx.fillText('SHARE', x + 480, y + 38);
+  ctx.fillText('%', x + 580, y + 38);
+  ctx.textAlign = 'left';
+  rows.forEach((row, i) => {
+    const ry = y + 54 + i * 13.5;
+    font(ctx, 10, '700');
+    ctx.fillStyle = row.species.spot === run.spot ? PALETTE.cream : PALETTE.muted;
+    ctx.fillText(row.species.name, x + 16, ry);
+    ctx.fillStyle = row.spot === 'KELP' ? PALETTE.kelp : PALETTE.coral;
+    ctx.fillText(row.spot, x + 180, ry);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(String(row.weight), x + 380, ry);
+    ctx.fillText(row.share.toFixed(3), x + 480, ry);
+    ctx.fillText(row.percent.toFixed(1), x + 580, ry);
+    ctx.textAlign = 'left';
+  });
+  font(ctx, 9, '400');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText('SHARE = WEIGHT / SPOT TOTAL    % = 100 x SHARE    TIDE MOVES EACH ROUND', x + 16, y + h - 8);
+}
+
+function ghost(ctx, run) {
+  const x = 648;
+  const y = 426;
+  const w = 616;
+  const h = 114;
+  panel(ctx, x, y, w, h, 'GHOST CREEL RACE   EXACT DELTA');
+  font(ctx, 13, '800');
+  ctx.fillStyle = PALETTE.lime;
+  ctx.fillText(`YOU    ${fmtMoney(run.bank)}`, x + 16, y + 46);
+  ctx.fillStyle = PALETTE.coral;
+  ctx.fillText(`GHOST  ${fmtMoney(run.ghostBank)}`, x + 16, y + 68);
+  font(ctx, 16, '800');
+  ctx.fillStyle = run.delta >= 0 ? PALETTE.green : PALETTE.red;
+  ctx.fillText(`DELTA  ${fmtSigned(run.delta)}`, x + 16, y + 94);
+  const raceW = 260;
+  const max = Math.max(run.bank, run.ghostBank, 1);
+  bar(ctx, x + 300, y + 38, raceW, 10, run.bank / max, PALETTE.lime, 'YOU', fmtMoney(run.bank));
+  bar(ctx, x + 300, y + 76, raceW, 10, run.ghostBank / max, PALETTE.coral, 'GHOST', fmtMoney(run.ghostBank));
+  font(ctx, 10, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText(run.delta >= 0 ? 'AHEAD OF THE GHOST' : 'BEHIND THE GHOST', x + 300, y + 100);
+}
+
+function creel(ctx, run) {
+  const x = 16;
+  const y = 546;
+  const w = 384;
+  const h = 166;
+  panel(ctx, x, y, w, h, 'CREEL   LANDED / LOST');
+  font(ctx, 12, '700');
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText(`${run.landed} LANDED   ${run.lost} LOST   ${run.kills} KEPT`, x + 12, y + 40);
+  const recent = run.log.slice(-4);
+  recent.forEach((entry, i) => {
+    const species = SPECIES.find((s) => s.id === entry.species);
+    const ry = y + 62 + i * 24;
+    font(ctx, 11, '700');
+    ctx.fillStyle = species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream;
+    ctx.fillText(species ? species.name : entry.species, x + 12, ry);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = PALETTE.lime;
+    ctx.fillText(`${entry.grams} g  ${fmtMoney(entry.value)}`, x + w - 12, ry);
+    ctx.textAlign = 'left';
+  });
+  if (recent.length === 0) {
+    font(ctx, 11, '400');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText('NO FISH IN THE CREEL YET', x + 12, y + 66);
+  }
+}
+
+function gearShop(ctx, run) {
+  const x = 406;
+  const y = 546;
+  const w = 424;
+  const h = 166;
+  panel(ctx, x, y, w, h, 'GEAR ZONES   [Q] ROD [W] LINE [E] HOOK [R] REEL');
+  GEAR_ZONES.forEach((zone, i) => {
+    const ry = y + 42 + i * 28;
+    const tier = run.gear[zone];
+    const item = GEAR[zone][tier];
+    const next = GEAR[zone][tier + 1];
+    font(ctx, 12, '800');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(zone.toUpperCase(), x + 12, ry);
+    font(ctx, 11, '700');
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText(item.name, x + 84, ry);
+    ctx.textAlign = 'right';
+    if (next) {
+      ctx.fillStyle = run.bank >= next.cost ? PALETTE.lime : PALETTE.muted;
+      ctx.fillText(`NEXT ${next.name} ${fmtMoney(next.cost)}`, x + w - 12, ry);
+    } else {
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillText('MAX TIER', x + w - 12, ry);
+    }
+    ctx.textAlign = 'left';
+  });
+}
+
+function codex(ctx, run) {
+  const x = 836;
+  const y = 546;
+  const w = 428;
+  const h = 166;
+  panel(ctx, x, y, w, h, 'CODEX   SPECIES SEEN');
+  SPECIES.forEach((species, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const ex = x + 12 + col * 208;
+    const ey = y + 40 + row * 30;
+    const known = run.codex[species.id];
+    font(ctx, 11, '800');
+    ctx.fillStyle = known ? (species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream) : PALETTE.muted;
+    ctx.fillText(known ? species.name : '??? ??? ???', ex, ey);
+    font(ctx, 10, '700');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(known ? `x${known.count}  BEST ${known.best} g` : `${species.spot.toUpperCase()}`, ex, ey + 12);
+  });
+}
+
+function endCard(ctx, run) {
+  const x = 16;
+  const y = 134;
+  const w = 620;
+  const h = 406;
+  panel(ctx, x, y, w, h, 'DAY CLOSED   END PROOF');
+  font(ctx, 22, '800');
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillText('HOOK & SCALE', x + 16, y + 48);
+  font(ctx, 16, '800');
+  ctx.fillStyle = PALETTE.lime;
+  ctx.fillText(`BANK ${fmtMoney(run.bank)}   BRACKET ${run.bracket}`, x + 16, y + 74);
+  ctx.fillStyle = run.delta >= 0 ? PALETTE.green : PALETTE.coral;
+  ctx.fillText(`GHOST ${fmtMoney(run.ghostBank)}   DELTA ${fmtSigned(run.delta)}`, x + 16, y + 96);
+  const proof = run.proof;
+  if (proof) {
+    font(ctx, 11, '700');
+    proof.lines.forEach((line, i) => {
+      const ly = y + 122 + i * 20;
+      ctx.fillStyle = line.ok ? PALETTE.green : PALETTE.red;
+      ctx.fillText(`${line.ok ? 'OK ' : 'BAD'} ${line.name.padEnd(8)} EXPECT ${String(line.expected).padStart(8)}  FOUND ${String(line.found).padStart(8)}`, x + 16, ly);
+    });
+    font(ctx, 26, '800');
+    ctx.fillStyle = proof.pass ? PALETTE.green : PALETTE.red;
+    ctx.fillText(proof.pass ? 'PROOF: PASS' : 'PROOF: FAIL', x + 16, y + h - 44);
+  }
+  font(ctx, 12, '700');
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText('SPACE: NEW DAY', x + 16, y + h - 18);
+}
+
+export function drawFrame(ctx, run, t, screen) {
+  ctx.clearRect(0, 0, W, H);
+  water(ctx, t);
+  header(ctx, run);
+  specStrip(ctx, run);
+  if (run.over) {
+    endCard(ctx, run);
+    fork(ctx, run);
+    oddsTable(ctx, run);
+    ghost(ctx, run);
+  } else {
+    hero(ctx, run, t);
+    fork(ctx, run);
+    oddsTable(ctx, run);
+    ghost(ctx, run);
+  }
+  creel(ctx, run);
+  gearShop(ctx, run);
+  codex(ctx, run);
+  if (screen === 'title') {
+    ctx.fillStyle = 'rgba(7, 36, 46, 0.55)';
+    ctx.fillRect(0, 0, W, H);
+    font(ctx, 64, '800');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.textAlign = 'center';
+    ctx.fillText('HOOK & SCALE', W / 2, 300);
+    font(ctx, 18, '700');
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText('A FISHING DAY IN EIGHT ROUNDS', W / 2, 336);
+    font(ctx, 20, '800');
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText('PRESS SPACE TO SAIL', W / 2, 430);
+    font(ctx, 13, '700');
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText('SPACE: CAST / LOCK / HOOK   HOLD SPACE: REEL   1 / 2: FORK   Q W E R: GEAR', W / 2, 470);
+    ctx.textAlign = 'left';
+  }
+}
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  const view = { scale: 1, x: 0, y: 0 };
+  // The 1280x720 field keeps its aspect on any window: it is centered, and the rest is deep water.
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    view.scale = Math.min(canvas.width / W, canvas.height / H);
+    view.x = (canvas.width - W * view.scale) / 2;
+    view.y = (canvas.height - H * view.scale) / 2;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  return {
+    draw(run, t, screen) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = PALETTE.waterDeep;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+      drawFrame(ctx, run, t, screen);
+    },
+  };
+}

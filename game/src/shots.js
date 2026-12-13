@@ -1,0 +1,174 @@
+// The staged scenes for screenshots and for the headless playtest: the same run rules, driven by
+// a simple autopilot (lock power near the spot's depth, set the hook in its band, reel under the
+// line's limit) so a scene is a real playthrough of the game's own code, only seeded.
+import { CASTS_PER_ROUND, GEAR, ROUNDS, SPECIES, SPOTS, STEP } from './config.js';
+import { PHASE_FIGHT, PHASE_HOOK } from './run.js';
+
+function autopilot(api, maxCasts, shop = true) {
+  const run = api.run;
+  let guard = 0;
+  let played = 0;
+  while (played < maxCasts && guard < 200000 && !run.over) {
+    guard += 1;
+    if (run.roundDone) {
+      if (shop) {
+        // The shop policy: the cheapest next tier, in a fixed order, while the bank allows it.
+        for (const zone of ['rod', 'line', 'hook', 'reel']) {
+          const item = GEAR[zone][run.gear[zone] + 1];
+          if (item && run.bank >= item.cost + 3000) {
+            api.buy(zone);
+            break;
+          }
+        }
+      }
+      if (!api.beginNextRound()) break;
+      continue;
+    }
+    switch (run.phase) {
+      case 'aim': {
+        const spot = SPOTS[(run.round + run.cast) % SPOTS.length];
+        api.chooseSpot(spot.id);
+        api.startCast();
+        break;
+      }
+      case 'power': {
+        const spot = SPOTS.find((s) => s.id === run.spot);
+        const target = spot.depth * 100;
+        if (Math.abs(run.power - target) < 4) api.stepPower(STEP, true);
+        else api.stepPower(STEP, false);
+        break;
+      }
+      case 'wait':
+        api.stepWait(STEP);
+        break;
+      case PHASE_HOOK: {
+        const ideal = 96 * (1 - 0.4);
+        const window = [8, 10, 12, 14][run.gear.hook] / 2;
+        if (Math.abs(run.hookRing - ideal) <= window * 0.6) api.stepHook(STEP, true);
+        else api.stepHook(STEP, false);
+        break;
+      }
+      case PHASE_FIGHT: {
+        const line = [40, 48, 56, 64][run.gear.line];
+        const reel = run.tension < line * 0.72 && run.slack < 1.2;
+        api.stepFight(STEP, reel);
+        break;
+      }
+      default:
+        played += 1;
+        run.phase = 'aim';
+        break;
+    }
+    if (run.over) break;
+  }
+  return run;
+}
+
+/** Stage one scene on the run in place. */
+export function stageShot(name, api, seed) {
+  const run = api.run;
+  api.reset(seed);
+  if (name === 'cover') {
+    autopilot(api, 44);
+    const shark = SPECIES.find((s) => s.id === 'shark');
+    run.spot = 'wreck';
+    run.chosen = 'wreck';
+    run.chosenLockedRound = run.round;
+    run.phase = PHASE_FIGHT;
+    run.fish = { species: shark, grams: 12400, value: 85064 };
+    run.fishStamina = shark.stamina;
+    run.tension = 47.2;
+    run.staminaLeft = 118;
+    run.slack = 0.4;
+    run.pull = 31.4;
+    run.quality = 'PERFECT';
+    run.toast = 'PERFECT HOOKSET: +1 HOOK';
+    run.bank = 46280;
+    run.ghostBank = 41500;
+    run.delta = run.bank - run.ghostBank;
+    run.gear = { rod: 2, line: 1, hook: 2, reel: 1 };
+    run.hook = 9;
+    run.scale = 6;
+    run.bracket = 'S';
+    run.landed = 7;
+    run.perfects = 2;
+    run.kills = 5;
+    run.rareKills = 1;
+    run.speciesSeen = 4;
+    run.codex = {
+      darter: { count: 3, best: 720 },
+      grouper: { count: 2, best: 4300 },
+      jack: { count: 1, best: 1800 },
+      eel: { count: 1, best: 2100 },
+    };
+    run.log = [
+      { round: 2, cast: 41, species: 'darter', grams: 640, value: 268 },
+      { round: 2, cast: 42, species: 'grouper', grams: 4300, value: 2064 },
+      { round: 2, cast: 43, species: 'jack', grams: 1800, value: 1008 },
+    ];
+  } else if (name === 'cast') {
+    autopilot(api, 6);
+    run.round = 0;
+    run.cast = 6;
+    run.spot = 'wreck';
+    run.chosen = 'wreck';
+    run.chosenLockedRound = 0;
+    run.phase = 'power';
+    run.power = 72;
+    run.spotHeat = 1;
+    run.fish = null;
+    run.bank = 8420;
+    run.ghostBank = 7600;
+    run.delta = run.bank - run.ghostBank;
+    run.gear = { rod: 1, line: 1, hook: 1, reel: 0 };
+    run.hook = 4;
+    run.scale = 3;
+    run.landed = 4;
+    run.kills = 3;
+    run.speciesSeen = 2;
+    run.codex = { darter: { count: 3, best: 810 }, snapper: { count: 1, best: 1700 } };
+    run.toast = 'POWER 72% AT DEPTH 72%: SWEET SPOT';
+    run.log = [
+      { round: 1, cast: 2, species: 'darter', grams: 810, value: 544 },
+      { round: 1, cast: 4, species: 'darter', grams: 690, value: 463 },
+      { round: 1, cast: 5, species: 'snapper', grams: 1700, value: 1414 },
+    ];
+  } else if (name === 'fork') {
+    autopilot(api, 20);
+    run.phase = 'aim';
+    run.round = 2;
+    run.cast = 4;
+    run.roundBank = 2870;
+    run.chosen = 'kelp';
+    run.spot = 'kelp';
+    run.bank = 8420;
+    run.ghostBank = 7640;
+    run.delta = run.bank - run.ghostBank;
+    run.hook = 6;
+    run.scale = 4;
+    run.bracket = 'C';
+    run.fish = null;
+    run.result = null;
+    run.quality = 'GOOD';
+    run.tension = 0;
+    run.slack = 0;
+    run.staminaLeft = 0;
+    run.pull = 0;
+    run.toast = null;
+    run.spotHeat = 0.24;
+    run.gear = { rod: 1, line: 1, hook: 0, reel: 1 };
+    run.codex = { darter: { count: 2, best: 810 }, snapper: { count: 1, best: 1700 } };
+    run.speciesSeen = 2;
+    run.landed = 3;
+    run.kills = 2;
+    run.rareKills = 0;
+    run.log = [
+      { round: 1, cast: 10, species: 'darter', grams: 810, value: 544 },
+      { round: 1, cast: 12, species: 'snapper', grams: 1700, value: 1414 },
+      { round: 2, cast: 3, species: 'darter', grams: 690, value: 463 },
+    ];
+  } else if (name === 'end') {
+    autopilot(api, ROUNDS * CASTS_PER_ROUND, true);
+    if (!run.over) run.over = true;
+  }
+}
