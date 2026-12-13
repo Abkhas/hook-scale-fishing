@@ -421,17 +421,18 @@ function hero(ctx, run, t) {
       ctx.fillStyle = 'rgba(7, 36, 46, 0.85)';
       ctx.strokeStyle = PALETTE.lime;
       ctx.lineWidth = 1;
+      // The tag sits high in the panel's sky, clear of a serpent's swaying body.
       ctx.beginPath();
-      ctx.roundRect(x + 300 - tw / 2, y + 150 - 68, tw, 24, 12);
+      ctx.roundRect(x + 300 - tw / 2, y + 44, tw, 24, 12);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = PALETTE.lime;
       ctx.textAlign = 'center';
-      ctx.fillText(tag, x + 300, y + 150 - 51);
+      ctx.fillText(tag, x + 300, y + 61);
       ctx.textAlign = 'left';
     }
   } else {
-    const shadow = SPOTS.find((s) => s.id === run.spot) === SPOTS[0] ? SPECIES[0] : SPECIES[4];
+    const shadow = SPECIES.find((s) => s.spot === run.spot) ?? SPECIES[0];
     ctx.save();
     ctx.globalAlpha = 0.28;
     ctx.filter = 'grayscale(1) brightness(0.4)';
@@ -650,7 +651,7 @@ function gearShop(ctx, run) {
   const y = 546;
   const w = 340;
   const h = 166;
-  panel(ctx, x, y, w, h, 'GEAR ZONES   [Q] ROD [W] LINE [E] HOOK [R] REEL');
+  panel(ctx, x, y, w, h, 'GEAR ZONES   [Q] [W] [E] [R]');
   GEAR_ZONES.forEach((zone, i) => {
     const ry = y + 42 + i * 28;
     const tier = run.gear[zone];
@@ -749,12 +750,15 @@ function endCard(ctx, run) {
     font(ctx, 10, '800');
     ctx.fillStyle = PALETTE.muted;
     ctx.fillText('RECOMPUTED FROM THE LANDING LOG: EXPECT vs FOUND', x + 16, y + 116);
-    font(ctx, 12, '700');
+    // Two columns, so every line fits above the PASS line as the proof grows.
+    font(ctx, 10, '700');
+    const half = Math.ceil(proof.lines.length / 2);
     proof.lines.forEach((line, i) => {
-      const ly = y + 136 + i * 19;
+      const col = i < half ? 0 : 1;
+      const ly = y + 136 + (i % half) * 17;
       ctx.fillStyle = line.ok ? PALETTE.green : PALETTE.red;
       const tag = line.ok ? 'OK ' : line.full ? 'BAD' : '---';
-      ctx.fillText(`${tag} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16, ly);
+      ctx.fillText(`${tag} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16 + col * 300, ly);
     });
     font(ctx, 26, '800');
     ctx.fillStyle = proof.pass ? PALETTE.green : PALETTE.red;
