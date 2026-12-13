@@ -1,7 +1,7 @@
 // The exact math: the priced fork's EV a cast, the bracket formula, the ghost creel's delta,
 // the spec-strip counts and the end proof. Every number is a deterministic function of the
 // inputs, so the proof can recompute the whole run from its own log and answer PASS or FAIL.
-import { BRACKET, GHOST_BASE, SPECIES, SPOTS, TIDE } from './config.js';
+import { BRACKET, CASTS_PER_ROUND, GEAR_ZONES, GHOST_BASE, ROUNDS, SPECIES, SPOTS, TIDE } from './config.js';
 
 /** Weighted odds for a spot in a round: every species' weight after the tide, total, and share. */
 export function oddsFor(spotId, round) {
@@ -32,6 +32,14 @@ export function evPerCast(spotId, round) {
   return mean * LAND_RATE[spotId];
 }
 
+/** The priced fork: both spots' exact EV a cast this round, the winner and the exact EV margin. */
+export function forkPrices(round) {
+  const prices = SPOTS.map((spot) => ({ id: spot.id, name: spot.name, ev: evPerCast(spot.id, round) }));
+  const best = prices.reduce((a, b) => (b.ev > a.ev ? b : a));
+  for (const price of prices) price.margin = price.ev - best.ev;
+  return { prices, best: best.id };
+}
+
 /** The bracket formula: hook plus scale, counts in, tier out. */
 export function bracketFor(hook, scale) {
   const score = BRACKET.hookBase + hook + BRACKET.scaleBase + scale;
@@ -47,6 +55,11 @@ export function bracketFor(hook, scale) {
 
 export const TIER_SCALE = { S: 1400, A: 1100, B: 900, C: 700 };
 
+/** The bracket bands as the formula reads them, best first, with what each band is worth a round. */
+export function bracketBands() {
+  return BRACKET.tiers.map((band) => ({ ...band, ghost: TIER_SCALE[band.tier] }));
+}
+
 /** The ghost creel's purse after a round, in cents: base by round plus the bracket tier. */
 export function ghostGain(round, tier) {
   return GHOST_BASE[round % GHOST_BASE.length] + TIER_SCALE[tier];
@@ -58,12 +71,15 @@ export function ghostDelta(playerBank, ghostBank) {
 }
 
 /** Spec-strip counts: what the run is made of, counted from the data alone. */
-export function specCounts(codexKnown) {
-  const gearItems = 4 * 4;
+export function specCounts(codexKnown, rounds, castsPerRound) {
+  const gearItems = GEAR_ZONES.length * 4;
   return {
     species: SPECIES.length,
     spots: SPOTS.length,
     gear: gearItems,
+    rounds,
+    casts: rounds * castsPerRound,
+    tide: TIDE.length,
     codex: `${codexKnown}/${SPECIES.length}`,
   };
 }
@@ -95,6 +111,9 @@ export function recomputeProof(run) {
   add('GHOST', ghost, run.ghostBank);
   add('DELTA', bank - (run.spent ?? 0) - ghost, run.delta);
   add('CODEX', seen.size, run.speciesSeen);
+  add('EARNED', bank, run.earned);
+  add('SPENT', (run.earned ?? 0) - (run.bank ?? 0), run.spent ?? 0);
+  add('CASTS', (run.landed ?? 0) + (run.lost ?? 0), ROUNDS * CASTS_PER_ROUND);
   const pass = lines.every((line) => line.ok);
   return { lines, pass };
 }

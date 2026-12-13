@@ -7,9 +7,9 @@ export const FIELD = { width: 1280, height: 720 };
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
 
-/** A run: 8 rounds x 16 casts, about 8-15 minutes a round at human pace -> 60-120 minutes. */
-export const ROUNDS = 8;
-export const CASTS_PER_ROUND = 16;
+/** A run: 10 rounds x 20 casts = 200 casts, about 9-12 minutes a round at human pace -> 90-120 minutes. */
+export const ROUNDS = 10;
+export const CASTS_PER_ROUND = 20;
 
 export const PALETTE = {
   skyTop: '#ffb37a',
@@ -108,6 +108,8 @@ export const TIDE = [
   { kelp: [-4, 6, 0, -2], wreck: [-2, 6, 0, -2] },
   { kelp: [8, -2, -6, 0], wreck: [4, -2, -2, 0] },
   { kelp: [0, 4, 0, -4], wreck: [-4, 2, 0, 2] },
+  { kelp: [4, -6, 4, -2], wreck: [6, -2, -4, 0] },
+  { kelp: [-2, 2, 4, -4], wreck: [-6, 4, 4, -2] },
 ];
 
 /** Gear: tier 1 is the starter set. Cost is cents; the shop offers the next tier of each zone. */
@@ -146,8 +148,8 @@ export const LINE_STRENGTH = [40, 48, 56, 64];
 export const HOOK_WINDOW = [8, 10, 12, 14];
 /** Stamina drain a second by reel tier. */
 export const REEL_DRAIN = [4.2, 5.2, 6.4, 7.6];
-/** The ghost creel's base gain a round, in cents, before the bracket tier scale. */
-export const GHOST_BASE = [12000, 12300, 12600, 12900, 13200, 13500, 13800, 14100];
+/** The ghost creel's base gain a round, in cents, before the bracket tier scale (one a round). */
+export const GHOST_BASE = [12000, 12300, 12600, 12900, 13200, 13500, 13800, 14100, 14400, 14700];
 
 /** Fight tuning. */
 export const FIGHT = {
@@ -179,14 +181,14 @@ export const QUALITY = {
   LATE: { permille: 700, label: 'LATE' },
 };
 
-/** Bracket formula: hook and scale scores, their bracket, and the tier bands. */
+/** Bracket formula: hook and scale scores, their bracket, and the tier bands (S at half the top score). */
 export const BRACKET = {
   hookBase: 0,
   scaleBase: 0,
   tiers: [
-    { min: 320, tier: 'S' },
-    { min: 220, tier: 'A' },
-    { min: 120, tier: 'B' },
+    { min: 500, tier: 'S' },
+    { min: 330, tier: 'A' },
+    { min: 170, tier: 'B' },
     { min: 0, tier: 'C' },
   ],
 };

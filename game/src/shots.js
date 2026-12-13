@@ -1,14 +1,14 @@
 // The staged scenes for screenshots and for the headless playtest: the same run rules, driven by
 // a simple autopilot (lock power near the spot's depth, set the hook in its band, reel under the
 // line's limit) so a scene is a real playthrough of the game's own code, only seeded.
-import { CASTS_PER_ROUND, GEAR, ROUNDS, SPECIES, SPOTS, STEP } from './config.js';
+import { CASTS_PER_ROUND, FIGHT, GEAR, LINE_STRENGTH, ROUNDS, SPECIES, SPOTS, STEP } from './config.js';
 import { PHASE_FIGHT, PHASE_HOOK } from './run.js';
 
 function autopilot(api, maxCasts, shop = true) {
   const run = api.run;
   let guard = 0;
   let played = 0;
-  while (played < maxCasts && guard < 200000 && !run.over) {
+  while (played < maxCasts && guard < 500000 && !run.over) {
     guard += 1;
     if (run.roundDone) {
       if (shop) {
@@ -49,8 +49,8 @@ function autopilot(api, maxCasts, shop = true) {
         break;
       }
       case PHASE_FIGHT: {
-        const line = [40, 48, 56, 64][run.gear.line];
-        const reel = run.tension < line * 0.72 && run.slack < 1.2;
+        const line = LINE_STRENGTH[run.gear.line];
+        const reel = run.tension < line * 0.72 && run.slack < FIGHT.slackLimit * 0.4;
         api.stepFight(STEP, reel);
         break;
       }
