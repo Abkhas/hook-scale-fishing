@@ -46,6 +46,8 @@ function endRun() {
     delta: run.delta,
     speciesSeen: run.speciesSeen,
     landed: run.landed,
+    lost: run.lost,
+    gear: run.gear,
     kills: run.kills,
     rareKills: run.rareKills,
     perfects: run.perfects,

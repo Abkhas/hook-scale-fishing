@@ -1,7 +1,7 @@
 // The exact math: the priced fork's EV a cast, the bracket formula, the ghost creel's delta,
 // the spec-strip counts and the end proof. Every number is a deterministic function of the
 // inputs, so the proof can recompute the whole run from its own log and answer PASS or FAIL.
-import { BRACKET, CASTS_PER_ROUND, GEAR_ZONES, GHOST_BASE, ROUNDS, SPECIES, SPOTS, TIDE } from './config.js';
+import { BRACKET, CASTS_PER_ROUND, GEAR, GEAR_ZONES, GHOST_BASE, ROUNDS, SPECIES, SPOTS, TIDE } from './config.js';
 
 /** Weighted odds for a spot in a round: every species' weight after the tide, total, and share. */
 export function oddsFor(spotId, round) {
@@ -25,11 +25,15 @@ export function meanValueCents(species) {
 /** Land rate a spot's casts are priced at (the share of hooked fish that make it in). */
 export const LAND_RATE = { kelp: 0.95, wreck: 0.9 };
 
+/** The odds-weighted mean fish value a cast, in cents, for a spot in a round. */
+export function meanFishValue(spotId, round) {
+  const rows = oddsFor(spotId, round);
+  return rows.reduce((sum, r) => sum + r.share * meanValueCents(r.species), 0);
+}
+
 /** Exact EV a cast, in cents, for a spot in a round: mean fish value x land rate. */
 export function evPerCast(spotId, round) {
-  const rows = oddsFor(spotId, round);
-  const mean = rows.reduce((sum, r) => sum + r.share * meanValueCents(r.species), 0);
-  return mean * LAND_RATE[spotId];
+  return meanFishValue(spotId, round) * LAND_RATE[spotId];
 }
 
 /** The priced fork: both spots' exact EV a cast this round, the winner and the exact EV margin. */
@@ -113,6 +117,12 @@ export function recomputeProof(run) {
   add('CODEX', seen.size, run.speciesSeen);
   add('EARNED', bank, run.earned);
   add('SPENT', (run.earned ?? 0) - (run.bank ?? 0), run.spent ?? 0);
+  // Every tier bought in each zone, summed from the shop's own table, must be exactly what the run spent.
+  let gearCost = 0;
+  for (const zone of GEAR_ZONES) {
+    for (let tier = 1; tier <= (run.gear?.[zone] ?? 0); tier += 1) gearCost += GEAR[zone][tier].cost;
+  }
+  add('GEAR', gearCost, run.spent ?? 0);
   add('CASTS', (run.landed ?? 0) + (run.lost ?? 0), ROUNDS * CASTS_PER_ROUND);
   const pass = lines.every((line) => line.ok);
   return { lines, pass };

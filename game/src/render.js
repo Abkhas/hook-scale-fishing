@@ -4,10 +4,10 @@
 // creel, the gear shop, the codex, and the end proof. Bright, dense and legible: every zone is
 // on the field at once, and nothing is a modal.
 import {
-  BRACKET, CAST, CASTS_PER_ROUND, FIELD, FIGHT, FONT, GEAR, GEAR_ZONES, HOOK_WINDOW, LINE_STRENGTH,
-  PALETTE, ROUNDS, SPOTS, SPECIES,
+  BRACKET, CAST, CASTS_PER_ROUND, FIELD, FIGHT, FONT, GEAR, GEAR_ZONES, GHOST_BASE, HOOK_WINDOW,
+  LINE_STRENGTH, PALETTE, ROUNDS, SPOTS, SPECIES,
 } from './config.js';
-import { bracketBands, bracketFor, evPerCast, forkPrices, oddsFor, specCounts } from './math.js';
+import { LAND_RATE, TIER_SCALE, bracketBands, bracketFor, evPerCast, forkPrices, ghostGain, meanFishValue, oddsFor, specCounts } from './math.js';
 import { drawFish, drawKelp, drawWreck } from './fishart.js';
 
 const W = FIELD.width;
@@ -168,6 +168,8 @@ function specStrip(ctx, run) {
   x += chip(ctx, x, y, `TIDE ${counts.tide}`, PALETTE.cyan);
   x += chip(ctx, x, y, `CODEX ${counts.codex}`, PALETTE.gold);
   x += chip(ctx, x, y, `LINE ${LINE_STRENGTH[run.gear.line]} N`, PALETTE.coral);
+  const proof = run.proof;
+  chip(ctx, x, y, `PROOF ${proof ? (proof.pass ? 'PASS' : 'FAIL') : 'PENDING'}`, proof ? (proof.pass ? PALETTE.green : PALETTE.red) : PALETTE.muted);
 }
 
 function hero(ctx, run, t) {
@@ -389,13 +391,14 @@ function oddsTable(ctx, run) {
     ctx.fillText(row.percent.toFixed(1), x + 580, ry);
     ctx.textAlign = 'left';
   });
+  // The EV is shown as what it is: the odds-weighted mean fish value x the spot's land rate.
   font(ctx, 10, '700');
   ctx.fillStyle = PALETTE.kelp;
-  ctx.fillText(`EV KELP ${fmtMoney(evPerCast('kelp', run.round))}`, x + 16, y + h - 22);
+  ctx.fillText(`KELP ${fmtMoney(evPerCast('kelp', run.round))} = ${fmtMoney(meanFishValue('kelp', run.round))} x ${LAND_RATE.kelp}`, x + 16, y + h - 22);
   ctx.fillStyle = PALETTE.coral;
-  ctx.fillText(`EV WRECK ${fmtMoney(evPerCast('wreck', run.round))}`, x + 176, y + h - 22);
+  ctx.fillText(`WRECK ${fmtMoney(evPerCast('wreck', run.round))} = ${fmtMoney(meanFishValue('wreck', run.round))} x ${LAND_RATE.wreck}`, x + 260, y + h - 22);
   ctx.fillStyle = PALETTE.cream;
-  ctx.fillText(`PER CAST, LAND RATE APPLIED`, x + 356, y + h - 22);
+  ctx.fillText('EV A CAST', x + 512, y + h - 22);
   font(ctx, 9, '400');
   ctx.fillStyle = PALETTE.muted;
   ctx.fillText('SHARE = WEIGHT / SPOT TOTAL    % = 100 x SHARE    TIDE MOVES EACH ROUND', x + 16, y + h - 8);
@@ -419,9 +422,16 @@ function ghost(ctx, run) {
   const max = Math.max(run.bank, run.ghostBank, 1);
   bar(ctx, x + 290, y + 34, raceW, 10, run.bank / max, PALETTE.lime, 'YOU', fmtMoney(run.bank));
   bar(ctx, x + 290, y + 66, raceW, 10, run.ghostBank / max, PALETTE.coral, 'GHOST', fmtMoney(run.ghostBank));
-  font(ctx, 10, '700');
-  ctx.fillStyle = PALETTE.muted;
-  ctx.fillText(run.delta >= 0 ? 'AHEAD OF THE GHOST' : 'BEHIND THE GHOST', x + 290, y + 92);
+  // The ghost's next gain, as its formula: the round's base plus the tier's scale.
+  if (!run.over) {
+    const tier = bracketFor(run.hook, run.scale).tier;
+    const nextGain = ghostGain(run.round + 1, tier);
+    font(ctx, 10, '700');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(`NEXT GHOST +${fmtMoney(nextGain)} = BASE ${fmtMoney(GHOST_BASE[(run.round + 1) % GHOST_BASE.length])} + ${tier} ${fmtMoney(TIER_SCALE[tier])}`, x + w - 16, y + 92);
+    ctx.textAlign = 'left';
+  }
 }
 
 function creel(ctx, run) {
@@ -523,7 +533,7 @@ function endCard(ctx, run) {
     ctx.fillText('RECOMPUTED FROM THE LANDING LOG: EXPECT vs FOUND', x + 16, y + 116);
     font(ctx, 12, '700');
     proof.lines.forEach((line, i) => {
-      const ly = y + 136 + i * 21;
+      const ly = y + 136 + i * 19;
       ctx.fillStyle = line.ok ? PALETTE.green : PALETTE.red;
       ctx.fillText(`${line.ok ? 'OK ' : 'BAD'} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16, ly);
     });

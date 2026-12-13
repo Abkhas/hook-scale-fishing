@@ -127,9 +127,10 @@ export function createRun(random) {
     run.cycle = 0;
   }
 
-  /** Pick this round's spot. One choice a round; the other stub stays visible, cut. */
+  /** Pick this round's spot. One choice a round, and only between casts: the fork locks at the cast. */
   function chooseSpot(id) {
     if (run.roundDone || run.over) return false;
+    if (run.phase !== PHASE_AIM) return false;
     if (run.chosenLockedRound === run.round) return false;
     if (!SPOTS.some((s) => s.id === id)) return false;
     run.chosen = id;
