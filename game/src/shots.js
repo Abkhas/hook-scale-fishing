@@ -167,6 +167,40 @@ export function stageShot(name, api, seed) {
       { round: 1, cast: 12, species: 'snapper', grams: 1700, value: 1414 },
       { round: 2, cast: 3, species: 'darter', grams: 690, value: 463 },
     ];
+  } else if (name === 'catch') {
+    autopilot(api, 52);
+    const serpent = SPECIES.find((s) => s.id === 'serpent');
+    run.round = 5;
+    run.cast = 12;
+    run.spot = 'kelp';
+    run.chosen = 'kelp';
+    run.chosenLockedRound = 5;
+    run.phase = 'land';
+    run.fish = { species: serpent, grams: 4200, value: 60480 };
+    run.quality = 'PERFECT';
+    run.result = 'PERFECT';
+    run.toast = 'LANDED TIDE SERPENT 4200 g  $604.80';
+    run.bank = 128640;
+    run.ghostBank = 119200;
+    run.delta = run.bank - run.ghostBank;
+    run.hook = 18;
+    run.scale = 12;
+    run.bracket = 'A';
+    run.gear = { rod: 1, line: 2, hook: 1, reel: 2 };
+    run.landed = 14;
+    run.kills = 12;
+    run.rareKills = 1;
+    run.speciesSeen = 3;
+    run.codex = { darter: { count: 5, best: 780 }, snapper: { count: 3, best: 2100 }, serpent: { count: 1, best: 4200 } };
+    run.log = [
+      { round: 4, cast: 8, species: 'snapper', grams: 2100, value: 1747 },
+      { round: 5, cast: 10, species: 'darter', grams: 780, value: 524 },
+      { round: 5, cast: 12, species: 'serpent', grams: 4200, value: 60480 },
+    ];
+    run.tension = 6.4;
+    run.slack = 0.2;
+    run.staminaLeft = 0;
+    run.pull = 0;
   } else if (name === 'end') {
     autopilot(api, ROUNDS * CASTS_PER_ROUND, true);
     if (!run.over) run.over = true;

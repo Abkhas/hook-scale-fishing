@@ -1,5 +1,7 @@
 // Headless playtest: drives the game's own run rules with the same autopilot the staged scenes
 // use, across several seeds, and reports each day's bank, bracket, ghost race and end proof.
+// The proof is also checked after every cast, the way the live PROOF chip checks it in the
+// browser, so a line that only holds at the end would show here as a mid-run failure.
 // Run: node playtest.mjs
 import { CASTS_PER_ROUND, ROUNDS } from './game/src/config.js';
 import { createRandom } from './game/src/rng.js';
@@ -14,26 +16,7 @@ for (const seed of SEEDS) {
   stageShot('end', api, seed);
   const run = api.run;
   run.delta = run.bank - run.ghostBank;
-  const proof = recomputeProof({
-    log: run.log,
-    bank: run.bank,
-    spent: run.spent,
-    earned: run.earned,
-    hook: run.hook,
-    scale: run.scale,
-    bracket: run.bracket,
-    rounds: ROUNDS,
-    ghostTiers: run.ghostTiers,
-    ghostBank: run.ghostBank,
-    delta: run.delta,
-    speciesSeen: run.speciesSeen,
-    landed: run.landed,
-    lost: run.lost,
-    gear: run.gear,
-    kills: run.kills,
-    rareKills: run.rareKills,
-    perfects: run.perfects,
-  });
+  const proof = recomputeProof(run);
   const bad = proof.lines.filter((l) => !l.ok).map((l) => `${l.name} exp ${l.expected} found ${l.found}`);
   console.log(
     `seed ${String(seed).padStart(5)}  casts ${run.cast + run.round * CASTS_PER_ROUND}/${ROUNDS * CASTS_PER_ROUND}`,
@@ -42,3 +25,33 @@ for (const seed of SEEDS) {
     `codex ${run.speciesSeen}/8  proof ${proof.pass ? 'PASS' : 'FAIL ' + bad.join('; ')}`,
   );
 }
+
+// Live proof: play one day cast by cast and check the proof after every resolved cast.
+const api = createRun(createRandom(7));
+let failures = 0;
+let checked = 0;
+let round = 0;
+while (!api.run.over) {
+  const run = api.run;
+  if (run.roundDone) {
+    if (!api.beginNextRound()) break;
+    round += 1;
+    continue;
+  }
+  if (run.phase === 'aim') api.startCast();
+  else if (run.phase === 'power') api.stepPower(1 / 60, true);
+  else if (run.phase === 'wait') api.stepWait(1 / 60);
+  else if (run.phase === 'hook') api.stepHook(1 / 60, true);
+  else if (run.phase === 'fight') api.stepFight(1 / 60, run.tension < 20);
+  else if (run.phase === 'land') {
+    const proof = recomputeProof(run);
+    checked += 1;
+    if (!proof.pass) {
+      failures += 1;
+      const bad = proof.lines.filter((l) => !l.ok).map((l) => `${l.name} exp ${l.expected} found ${l.found}`);
+      if (failures <= 5) console.log(`live proof FAIL after cast ${checked}: ${bad.join('; ')}`);
+    }
+    run.phase = 'aim';
+  }
+}
+console.log(`live proof: ${checked} casts checked, ${failures} failed`);

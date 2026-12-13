@@ -29,29 +29,16 @@ const api = createRun(createRandom(seed));
 const run = api.run;
 const renderer = createRenderer(canvas);
 
+/** Recompute the proof from the run's own log; the same function serves mid-run and the end. */
+function refreshProof() {
+  run.proof = recomputeProof(run);
+  return run.proof;
+}
+
 /** Close the day: settle the delta and recompute the proof from the run's own log. */
 function endRun() {
   run.delta = run.bank - run.ghostBank;
-  run.proof = recomputeProof({
-    log: run.log,
-    bank: run.bank,
-    spent: run.spent,
-    earned: run.earned,
-    hook: run.hook,
-    scale: run.scale,
-    bracket: run.bracket,
-    rounds: ROUNDS,
-    ghostTiers: run.ghostTiers,
-    ghostBank: run.ghostBank,
-    delta: run.delta,
-    speciesSeen: run.speciesSeen,
-    landed: run.landed,
-    lost: run.lost,
-    gear: run.gear,
-    kills: run.kills,
-    rareKills: run.rareKills,
-    perfects: run.perfects,
-  });
+  refreshProof();
 }
 
 function newDay() {
@@ -98,6 +85,7 @@ function handleInput(input) {
     }
     return;
   }
+  const before = run.landed + run.lost;
   if (run.phase === PHASE_AIM) {
     if (press) api.startCast();
   } else if (run.phase === PHASE_POWER) {
@@ -108,7 +96,10 @@ function handleInput(input) {
     api.stepHook(STEP, press);
   } else if (run.phase === PHASE_FIGHT) {
     api.stepFight(STEP, input.reeling());
-  } else if (run.phase === PHASE_LAND) {
+  }
+  // A cast just resolved (landed or lost): the live proof re-checks the whole run.
+  if (run.landed + run.lost !== before) refreshProof();
+  if (run.phase === PHASE_LAND) {
     if (press) {
       run.phase = PHASE_AIM;
       api.startCast();

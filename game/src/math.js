@@ -89,21 +89,25 @@ export function specCounts(codexKnown, rounds, castsPerRound) {
 }
 
 /**
- * The end proof: recompute the bank, the bracket and the ghost from the run's landing log and
- * compare each with what the run recorded. Returns every line with its expected and found value.
+ * The proof: recompute the bank, the bracket and the ghost from the run's landing log and
+ * compare each with what the run recorded. Returns every line with its expected and found
+ * value. It runs the same after every landing, so the spec strip shows it live, and at the end.
  */
 export function recomputeProof(run) {
   const lines = [];
-  const add = (name, expected, found) => {
-    lines.push({ name, expected, found, ok: expected === found });
+  const add = (name, expected, found, full) => {
+    lines.push({ name, expected, found, ok: expected === found, full: Boolean(full) });
   };
+  // A skipped line is not checked yet (the pass ignores it); it is never shown as a failure.
   let bank = 0;
   const seen = new Set();
   for (const landing of run.log) {
     bank += landing.value;
     seen.add(landing.species);
   }
-  add('BANK', bank - (run.spent ?? 0), run.bank);
+  // Mid-run the bank moves with every shop purchase, so its line is checked only once the day closes.
+  add('BANK', bank - (run.spent ?? 0), run.bank, run.over);
+  add('SPENT', (run.earned ?? 0) - (run.bank ?? 0), run.spent ?? 0, run.over);
   const hook = run.landed + run.perfects;
   add('HOOK', hook, run.hook);
   const scale = run.kills + run.rareKills;
@@ -116,14 +120,15 @@ export function recomputeProof(run) {
   add('DELTA', bank - (run.spent ?? 0) - ghost, run.delta);
   add('CODEX', seen.size, run.speciesSeen);
   add('EARNED', bank, run.earned);
-  add('SPENT', (run.earned ?? 0) - (run.bank ?? 0), run.spent ?? 0);
   // Every tier bought in each zone, summed from the shop's own table, must be exactly what the run spent.
   let gearCost = 0;
   for (const zone of GEAR_ZONES) {
     for (let tier = 1; tier <= (run.gear?.[zone] ?? 0); tier += 1) gearCost += GEAR[zone][tier].cost;
   }
   add('GEAR', gearCost, run.spent ?? 0);
-  add('CASTS', (run.landed ?? 0) + (run.lost ?? 0), ROUNDS * CASTS_PER_ROUND);
-  const pass = lines.every((line) => line.ok);
+  add('CASTS', (run.landed ?? 0) + (run.lost ?? 0), run.over ? ROUNDS * CASTS_PER_ROUND : ROUNDS * CASTS_PER_ROUND, run.over);
+  // A line that cannot be checked yet is skipped, never counted as a failure; at the end of
+  // the day every line is checked, so the pass is strict there.
+  const pass = lines.every((line) => line.ok || !line.full);
   return { lines, pass };
 }

@@ -8,7 +8,7 @@ import {
   LINE_STRENGTH, PALETTE, ROUNDS, SPOTS, SPECIES,
 } from './config.js';
 import { LAND_RATE, TIER_SCALE, bracketBands, bracketFor, evPerCast, forkPrices, ghostGain, meanFishValue, oddsFor, specCounts } from './math.js';
-import { drawFish, drawKelp, drawWreck } from './fishart.js';
+import { drawBubbles, drawFish, drawKelp, drawWreck } from './fishart.js';
 
 const W = FIELD.width;
 const H = FIELD.height;
@@ -81,25 +81,47 @@ function chip(ctx, x, y, text, color) {
 }
 
 function water(ctx, t) {
-  const sky = ctx.createLinearGradient(0, 0, 0, 110);
+  const sky = ctx.createLinearGradient(0, 0, 0, 96);
   sky.addColorStop(0, PALETTE.skyTop);
   sky.addColorStop(1, PALETTE.skyLow);
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, 110);
-  const sea = ctx.createLinearGradient(0, 110, 0, H);
+  ctx.fillRect(0, 0, W, 96);
+  // The sun sits on the horizon and its glow falls into the water below it.
+  const glow = ctx.createRadialGradient(1150, 96, 10, 1150, 96, 360);
+  glow.addColorStop(0, 'rgba(255, 243, 196, 0.7)');
+  glow.addColorStop(1, 'rgba(255, 243, 196, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(790, 0, 490, 456);
+  const sea = ctx.createLinearGradient(0, 96, 0, H);
   sea.addColorStop(0, PALETTE.waterTop);
-  sea.addColorStop(0.35, PALETTE.waterMid);
+  sea.addColorStop(0.3, PALETTE.waterMid);
   sea.addColorStop(1, PALETTE.waterDeep);
   ctx.fillStyle = sea;
-  ctx.fillRect(0, 110, W, H - 110);
-  ctx.fillStyle = 'rgba(255, 209, 102, 0.28)';
+  ctx.fillRect(0, 96, W, H - 96);
+  ctx.fillStyle = 'rgba(255, 233, 168, 0.75)';
   ctx.beginPath();
-  ctx.arc(1150, 168, 26, 0, Math.PI * 2);
+  ctx.arc(1150, 96, 22, Math.PI, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 2;
+  // Light shafts: wide, faint wedges leaning from the surface into the dark.
+  for (let i = 0; i < 4; i += 1) {
+    const x = 200 + i * 290 + Math.sin(t * 0.3 + i) * 14;
+    const shaft = ctx.createLinearGradient(x, 96, x + 100, 600);
+    shaft.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
+    shaft.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = shaft;
+    ctx.beginPath();
+    ctx.moveTo(x, 96);
+    ctx.lineTo(x + 54, 96);
+    ctx.lineTo(x + 160, 600);
+    ctx.lineTo(x + 40, 600);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Swell lines near the surface get fainter with depth.
   for (let i = 0; i < 7; i += 1) {
-    const y = 150 + i * 82;
+    const y = 130 + i * 82;
+    ctx.strokeStyle = `rgba(255,255,255,${Math.max(0.03, 0.12 - i * 0.014)})`;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 0; x <= W; x += 16) {
       const wy = y + Math.sin(x * 0.012 + t * 1.2 + i) * 6;
@@ -115,8 +137,10 @@ function water(ctx, t) {
     ctx.ellipse(x, 250 + i * 90, 60, 3, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  drawBubbles(ctx, t, W, H);
   drawKelp(ctx, 120, 700, 150, t, 'rgba(126, 217, 87, 0.35)');
   drawKelp(ctx, 560, 712, 120, t + 1, 'rgba(126, 217, 87, 0.25)');
+  drawKelp(ctx, 380, 716, 90, t + 2, 'rgba(126, 217, 87, 0.18)');
   drawWreck(ctx, 1210, 712, t, 'rgba(201, 106, 61, 0.3)');
 }
 
@@ -189,12 +213,17 @@ function hero(ctx, run, t) {
   // Spot heat: the cast's power against the spot's sweet spot, with the exact share.
   bar(ctx, x + 12, y + 82, 220, 8, run.spotHeat, PALETTE.lime, 'SPOT HEAT', `${Math.round(run.spotHeat * 100)}%`);
 
-  // The rod and the line: a line always leaves the rod for the fish (or the open water).
-  ctx.strokeStyle = PALETTE.cream;
-  ctx.lineWidth = 3;
+  // The rod and the line: a taut line runs straight, a slack one droops, and a line near its
+  // limit turns red. The sag is the shared read: the same numbers as the tension bar.
+  const lineMax = LINE_STRENGTH[run.gear.line];
+  const tense = Math.min(1, run.tension / lineMax);
+  const slackShare = Math.min(1, run.slack / FIGHT.slackLimit);
+  const sag = 96 + 70 * slackShare - 42 * tense;
+  ctx.strokeStyle = tense > 0.85 ? PALETTE.red : PALETTE.cream;
+  ctx.lineWidth = 3 + tense * 2;
   ctx.beginPath();
   ctx.moveTo(x + 24, y + 118);
-  ctx.quadraticCurveTo(x + 150, y + 96, x + 300, y + 150);
+  ctx.quadraticCurveTo(x + 150, sag + 22, x + 300, y + 150);
   ctx.stroke();
   ctx.strokeStyle = 'rgba(253, 246, 223, 0.6)';
   ctx.lineWidth = 1;
@@ -206,17 +235,20 @@ function hero(ctx, run, t) {
   const cx = x + 150;
   const cy = y + 240;
 
-  // The power ring: a sweeping arc around the ring, the marker at the spot's depth.
+  // The power ring: a sweeping arc around the ring, the marker at the spot's depth. In aim
+  // only the depth marker shows; the ring itself appears once the cast starts.
   if (run.phase === 'power' || run.phase === 'aim') {
-    ctx.strokeStyle = 'rgba(253, 246, 223, 0.25)';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 104, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = PALETTE.cyan;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 104, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (run.phase === 'power' ? run.power : 0)) / 100);
-    ctx.stroke();
+    if (run.phase === 'power') {
+      ctx.strokeStyle = 'rgba(253, 246, 223, 0.25)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 104, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.cyan;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 104, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * run.power) / 100);
+      ctx.stroke();
+    }
     const target = -Math.PI / 2 + Math.PI * 2 * spot.depth;
     ctx.strokeStyle = PALETTE.lime;
     ctx.lineWidth = 4;
@@ -247,14 +279,47 @@ function hero(ctx, run, t) {
     ctx.textAlign = 'left';
   }
 
-  // The fish on the line: the hooked species, or a shadow while waiting.
+  // The bite reads at the bait: rings spread from it while the bite is coming and on the hookset.
+  if (run.phase === 'wait' || run.phase === 'hook') {
+    const speed = run.phase === 'hook' ? 2.6 : 1.4;
+    for (let i = 0; i < 2; i += 1) {
+      const pulse = (t * speed + i * 0.5) % 1;
+      ctx.strokeStyle = `rgba(253, 246, 223, ${0.45 * (1 - pulse)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 300, y + 150, 26 + pulse * 54, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // The fish on the line: the hooked species, or a shadow in the water while waiting.
   if (run.fish) {
     drawFish(ctx, run.fish.species, x + 300, y + 150, 96, t, false);
+    // A landed fish carries its weight and worth in a tag over it, for the cast's last breath.
+    const last = run.log[run.log.length - 1];
+    if (run.phase === 'land' && last) {
+      font(ctx, 13, '800');
+      const tag = `${last.grams} g  ${fmtMoney(last.value)}`;
+      const tw = ctx.measureText(tag).width + 20;
+      ctx.fillStyle = 'rgba(7, 36, 46, 0.85)';
+      ctx.strokeStyle = PALETTE.lime;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x + 300 - tw / 2, y + 150 - 68, tw, 24, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.lime;
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, x + 300, y + 150 - 51);
+      ctx.textAlign = 'left';
+    }
   } else {
-    ctx.fillStyle = 'rgba(7, 36, 46, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(x + 300, y + 150, 46, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const shadow = SPOTS.find((s) => s.id === run.spot) === SPOTS[0] ? SPECIES[0] : SPECIES[4];
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.filter = 'grayscale(1) brightness(0.4)';
+    drawFish(ctx, { ...shadow, body: '#07242e', fin: '#0b2f3c' }, x + 300, y + 150, 88, t + 1, false);
+    ctx.restore();
   }
 
   // The fight: tension against the line, stamina against the fish, slack against the hook.
@@ -447,9 +512,10 @@ function creel(ctx, run) {
   recent.forEach((entry, i) => {
     const species = SPECIES.find((s) => s.id === entry.species);
     const ry = y + 62 + i * 24;
+    if (species) drawFish(ctx, species, x + 22, ry - 4, 26, i, false);
     font(ctx, 11, '700');
-    ctx.fillStyle = species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream;
-    ctx.fillText(species ? species.name : entry.species, x + 12, ry);
+    ctx.fillStyle = species && species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream;
+    ctx.fillText(species ? species.name : entry.species, x + 44, ry);
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.lime;
     ctx.fillText(`${entry.grams} g  ${fmtMoney(entry.value)}`, x + w - 12, ry);
@@ -503,12 +569,13 @@ function codex(ctx, run) {
     const ex = x + 12 + col * 208;
     const ey = y + 40 + row * 30;
     const known = run.codex[species.id];
+    if (known) drawFish(ctx, species, ex + 10, ey - 4, 20, i, false);
     font(ctx, 11, '800');
     ctx.fillStyle = known ? (species.rarity === 'RARE' ? PALETTE.gold : PALETTE.cream) : PALETTE.muted;
-    ctx.fillText(known ? species.name : '??? ??? ???', ex, ey);
+    ctx.fillText(known ? species.name : '??? ??? ???', ex + 26, ey);
     font(ctx, 10, '700');
     ctx.fillStyle = PALETTE.muted;
-    ctx.fillText(known ? `x${known.count}  BEST ${known.best} g` : `${species.spot.toUpperCase()}`, ex, ey + 12);
+    ctx.fillText(known ? `x${known.count}  BEST ${known.best} g` : `${species.spot.toUpperCase()}`, ex + 26, ey + 12);
   });
 }
 
@@ -535,7 +602,8 @@ function endCard(ctx, run) {
     proof.lines.forEach((line, i) => {
       const ly = y + 136 + i * 19;
       ctx.fillStyle = line.ok ? PALETTE.green : PALETTE.red;
-      ctx.fillText(`${line.ok ? 'OK ' : 'BAD'} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16, ly);
+      const tag = line.ok ? 'OK ' : line.full ? 'BAD' : '---';
+      ctx.fillText(`${tag} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16, ly);
     });
     font(ctx, 26, '800');
     ctx.fillStyle = proof.pass ? PALETTE.green : PALETTE.red;

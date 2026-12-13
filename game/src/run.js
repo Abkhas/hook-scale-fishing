@@ -81,6 +81,7 @@ export function createRun(random) {
 
   function reset(seed) {
     run.seed = seed;
+    run.rounds = ROUNDS;
     run.round = 0;
     run.cast = 0;
     run.spot = 'kelp';
@@ -289,6 +290,8 @@ export function createRun(random) {
 
   function finishCast() {
     run.cast += 1;
+    // The bank moved: settle the delta now, so the header is never a cast behind the creel.
+    run.delta = run.bank - run.ghostBank;
     run.phase = PHASE_LAND;
     if (run.cast >= CASTS_PER_ROUND) endRound();
   }
