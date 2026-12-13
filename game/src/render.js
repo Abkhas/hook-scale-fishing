@@ -12,6 +12,7 @@ import {
   oddsFor, specCounts, strikeGrade, strikeMultiplier,
 } from './math.js';
 import { drawBubbles, drawFish, drawKelp, drawWreck } from './fishart.js';
+import { tierPoll } from './profile.js';
 
 const W = FIELD.width;
 const H = FIELD.height;
@@ -233,7 +234,7 @@ function header(ctx, run) {
   ctx.fillStyle = run.delta >= 0 ? PALETTE.green : PALETTE.coral;
   ctx.fillText(`GHOST ${fmtMoney(run.ghostBank)}  DELTA ${fmtSigned(run.delta)}`, W - 20, 52);
   ctx.fillStyle = PALETTE.muted;
-  ctx.fillText(`SEED ${run.seed}   GEAR ${GEAR_ZONES.reduce((s, z) => s + run.gear[z] + 1, 0)}/16`, W - 20, 72);
+  ctx.fillText(`SEED ${run.seed}   GEAR ${GEAR_ZONES.reduce((s, z) => s + run.gear[z] + 1, 0)}/16   DAY ${(run.profile?.days ?? 0) + 1}`, W - 20, 72);
   ctx.textAlign = 'left';
 }
 
@@ -731,6 +732,44 @@ function journal(ctx, run) {
   }
 }
 
+/** The career profile: the bests, and the tier poll as one bar with each tier's exact share. */
+function profilePoll(ctx, profile, x, y, w) {
+  const poll = tierPoll(profile);
+  font(ctx, 11, '800');
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.fillText(`CAREER PROFILE   TIER POLL   ${poll.total} DAYS`, x, y + 10);
+  font(ctx, 9, '700');
+  ctx.fillStyle = PALETTE.muted;
+  ctx.fillText(`BEST BANK ${fmtMoney(profile.bestBank)}   LANDED ${profile.landed}   CODEX ${profile.species.length}/${SPECIES.length}   BEST STREAK x${profile.bestStreak}`, x, y + 26);
+  const colors = { S: PALETTE.lime, A: PALETTE.gold, B: PALETTE.cyan, C: PALETTE.coral };
+  const by = y + 34;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x, by, w, 10);
+  let px = x;
+  for (const row of poll.rows) {
+    const sw = row.share * w;
+    if (sw <= 0) continue;
+    ctx.fillStyle = colors[row.tier];
+    ctx.fillRect(px, by, Math.max(1, sw - 1), 10);
+    px += sw;
+  }
+  font(ctx, 9, '800');
+  let lx = x;
+  for (const row of poll.rows) {
+    ctx.fillStyle = colors[row.tier];
+    const label = `${row.tier} ${row.count}  ${Math.round(row.share * 100)}%`;
+    ctx.fillText(label, lx, by + 24);
+    lx += ctx.measureText(label).width + 14;
+  }
+  if (profile.last.length) {
+    font(ctx, 8, '700');
+    ctx.fillStyle = PALETTE.muted;
+    ctx.textAlign = 'right';
+    ctx.fillText(`LAST ${profile.last.join(' ')}`, x + w, by + 24);
+    ctx.textAlign = 'left';
+  }
+}
+
 function endCard(ctx, run) {
   const x = 16;
   const y = 134;
@@ -760,6 +799,7 @@ function endCard(ctx, run) {
       const tag = line.ok ? 'OK ' : line.full ? 'BAD' : '---';
       ctx.fillText(`${tag} ${line.name.padEnd(7)} EXPECT ${String(line.expected).padStart(7)}  FOUND ${String(line.found).padStart(7)}`, x + 16 + col * 300, ly);
     });
+    if (run.profile) profilePoll(ctx, run.profile, x + 16, y + 252, w - 32);
     font(ctx, 26, '800');
     ctx.fillStyle = proof.pass ? PALETTE.green : PALETTE.red;
     ctx.fillText(proof.pass ? 'PROOF: PASS' : 'PROOF: FAIL', x + 16, y + h - 44);
@@ -805,6 +845,12 @@ export function drawFrame(ctx, run, t, screen) {
     font(ctx, 13, '700');
     ctx.fillStyle = PALETTE.cream;
     ctx.fillText('SPACE: CAST / LOCK / HOOK   HOLD SPACE: REEL   1 / 2: FORK   Q W E R: GEAR', W / 2, 470);
+    if (run.profile && run.profile.days > 0) {
+      const poll = tierPoll(run.profile);
+      font(ctx, 12, '700');
+      ctx.fillStyle = PALETTE.muted;
+      ctx.fillText(`PROFILE: ${run.profile.days} DAYS SAILED   BEST BANK ${fmtMoney(run.profile.bestBank)}   TIER POLL ${poll.rows.map((r) => `${r.tier} ${Math.round(r.share * 100)}%`).join('  ')}`, W / 2, 508);
+    }
     ctx.textAlign = 'left';
   }
 }

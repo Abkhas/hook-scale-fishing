@@ -4,6 +4,7 @@
 import { CASTS_PER_ROUND, FIGHT, GEAR, LINE_STRENGTH, ROUNDS, SPECIES, SPOTS, STEP, WEATHER } from './config.js';
 import { PHASE_FIGHT, PHASE_HOOK } from './run.js';
 import { TIER_SCALE } from './math.js';
+import { recordDay, stageProfile } from './profile.js';
 
 function autopilot(api, maxCasts, shop = true) {
   const run = api.run;
@@ -101,6 +102,15 @@ function stageJournal(run) {
 export function stageShot(name, api, seed) {
   const run = api.run;
   api.reset(seed);
+  // A career of earlier days, so the profile poll reads as history and not as one day.
+  run.profile = stageProfile(5, { S: 2, A: 2, B: 1, C: 0 }, {
+    bestBank: 9870.4,
+    bestDelta: 6102.8,
+    landed: 431,
+    bestStreak: 27,
+    species: ['darter', 'snapper', 'wrasse', 'serpent', 'goby', 'mullet', 'grouper', 'jack', 'eel'],
+    last: ['A', 'S', 'B', 'A', 'S'],
+  });
   if (name === 'cover') {
     autopilot(api, 44);
     const shark = SPECIES.find((s) => s.id === 'shark');
@@ -260,5 +270,7 @@ export function stageShot(name, api, seed) {
   } else if (name === 'end') {
     autopilot(api, ROUNDS * CASTS_PER_ROUND, true);
     if (!run.over) run.over = true;
+    // The day just sailed joins the poll: the staged career plus this bracket.
+    run.profile = recordDay(run.profile, run);
   }
 }

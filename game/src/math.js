@@ -147,6 +147,10 @@ export function recomputeProof(run) {
   }
   add('GEAR', gearCost, run.spent ?? 0);
   add('CASTS', (run.landed ?? 0) + (run.lost ?? 0), run.over ? ROUNDS * CASTS_PER_ROUND : ROUNDS * CASTS_PER_ROUND, run.over);
+  // The career poll is a tally: every tier counted must be a day sailed.
+  if (run.profile) {
+    add('PROFILE', Object.values(run.profile.tiers ?? {}).reduce((sum, n) => sum + n, 0), run.profile.days ?? 0, run.over);
+  }
   // A line that cannot be checked yet is skipped, never counted as a failure; at the end of
   // the day every line is checked, so the pass is strict there.
   const pass = lines.every((line) => line.ok || !line.full);

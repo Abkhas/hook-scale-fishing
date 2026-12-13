@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { recomputeProof } from './math.js';
 import { stageShot } from './shots.js';
+import { loadProfile, recordDay, saveProfile } from './profile.js';
 
 const MAX_FRAME = 0.25;
 
@@ -27,6 +28,7 @@ const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const api = createRun(createRandom(seed));
 const run = api.run;
+run.profile = loadProfile();
 const renderer = createRenderer(canvas);
 
 /** Recompute the proof from the run's own log; the same function serves mid-run and the end. */
@@ -35,9 +37,14 @@ function refreshProof() {
   return run.proof;
 }
 
-/** Close the day: settle the delta and recompute the proof from the run's own log. */
+/** Close the day: settle the delta, fold the day into the career profile, recompute the proof. */
 function endRun() {
   run.delta = run.bank - run.ghostBank;
+  // A staged scene keeps the profile it was given; a real day folds itself into the career.
+  if (!shot) {
+    run.profile = recordDay(run.profile ?? loadProfile(), run);
+    saveProfile(run.profile);
+  }
   refreshProof();
 }
 
