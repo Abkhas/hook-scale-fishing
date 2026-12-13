@@ -237,7 +237,11 @@ export function createRun(random) {
     run.pull = species.strength * (0.4 + 0.6 * wave) * staminaFactor;
     if (reeling) {
       run.tension += (run.pull - FIGHT.relaxRate) * dt;
-      run.staminaLeft = Math.max(0, run.staminaLeft - REEL_DRAIN[run.gear.reel] * dt);
+      // The band is the reel's window: inside it the line pulls at full strength, outside it the
+      // fish gives less (the share is tension over this line's strength, the bar's own numbers).
+      const share = run.tension / lineStrength();
+      const inBand = share >= FIGHT.bandLow && share <= FIGHT.bandHigh;
+      run.staminaLeft = Math.max(0, run.staminaLeft - REEL_DRAIN[run.gear.reel] * (inBand ? 1 : 0.55) * dt);
       run.slack = Math.max(0, run.slack - dt * 2);
     } else {
       run.tension -= FIGHT.relaxRate * 0.7 * dt;
