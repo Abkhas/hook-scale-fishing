@@ -5,9 +5,9 @@
 // advance in fixed steps from the player's reel input.
 import {
   CAST, CASTS_PER_ROUND, FIGHT, GEAR, HOOK_WINDOW, LINE_STRENGTH, QUALITY, REEL_DRAIN,
-  ROUNDS, SPECIES, SPOTS, TIDE, WEATHER,
+  ROUNDS, SPECIES, SPOTS, TIDE,
 } from './config.js';
-import { TIER_SCALE, bracketFor, ghostGain, strikeMultiplier } from './math.js';
+import { bracketFor, ghostGain } from './math.js';
 import { pickWeighted } from './rng.js';
 
 export const PHASE_AIM = 'aim';
@@ -77,14 +77,6 @@ export function createRun(random) {
     hookTimer: 0,
     waitTimer: 0,
     quality: 'GOOD',
-    streak: 0,
-    bestStreak: 0,
-    fightPay: 0,
-    payouts: [],
-    payoutTotal: 0,
-    journal: [],
-    roundBest: null,
-    weather: WEATHER[0],
   };
 
   function reset(seed) {
@@ -132,14 +124,6 @@ export function createRun(random) {
     run.hookTimer = 0;
     run.waitTimer = 0;
     run.quality = 'GOOD';
-    run.streak = 0;
-    run.bestStreak = 0;
-    run.fightPay = 0;
-    run.payouts = [];
-    run.payoutTotal = 0;
-    run.journal = [];
-    run.roundBest = null;
-    run.weather = WEATHER[0];
     run.chosenLockedRound = -1;
     run.cycle = 0;
   }
@@ -182,10 +166,9 @@ export function createRun(random) {
     if (!locked) return;
     const spot = SPOTS.find((s) => s.id === run.spot);
     const off = Math.abs(run.power / 100 - spot.depth);
-    // Weather narrows or widens the sweet spot: the same miss costs more when heat is below 1.
-    run.spotHeat = Math.max(0.1, 1 - (off * 2.2) / run.weather.heat);
+    run.spotHeat = Math.max(0.1, 1 - off * 2.2);
     run.phase = PHASE_WAIT;
-    run.waitTimer = (0.45 + (1 - run.spotHeat) * 0.55) * run.weather.wait;
+    run.waitTimer = 0.45 + (1 - run.spotHeat) * 0.55;
   }
 
   /** The bite lands after the wait: the hook ring starts shrinking and the hookset opens. */
@@ -209,7 +192,6 @@ export function createRun(random) {
     run.pull = 0;
     run.cycle = 0;
     run.quality = 'GOOD';
-    run.fightPay = 0;
   }
 
   /** The ring shrinks; Space sets the hook. The nearer the perfect band, the better the quality. */
@@ -218,8 +200,7 @@ export function createRun(random) {
     run.hookTimer += dt;
     run.hookRing = CAST.hookShrink * (1 - run.hookTimer / CAST.hookSeconds);
     const ideal = CAST.hookShrink * (1 - CAST.perfectShare);
-    // The hookset window by hook tier, narrowed by fog and widened by nothing.
-    const window = HOOK_WINDOW[run.gear.hook] * run.weather.hook;
+    const window = HOOK_WINDOW[run.gear.hook];
     if (setNow || run.hookRing <= 0) {
       const ring = Math.max(0, run.hookRing);
       const diff = Math.abs(ring - ideal);
@@ -253,9 +234,7 @@ export function createRun(random) {
     run.cycle += species.speed * dt;
     const wave = (Math.sin(run.cycle) + 1) / 2;
     const staminaFactor = 0.3 + 0.7 * (run.staminaLeft / species.stamina);
-    run.pull = species.strength * (0.4 + 0.6 * wave) * staminaFactor * run.weather.pull;
-    // The fight pays by the second: the fish's rate, paid out only if it lands (a loss pays nothing).
-    run.fightPay += species.pay * dt;
+    run.pull = species.strength * (0.4 + 0.6 * wave) * staminaFactor;
     if (reeling) {
       run.tension += (run.pull - FIGHT.relaxRate) * dt;
       // The band is the reel's window: inside it the line pulls at full strength, outside it the
@@ -283,11 +262,7 @@ export function createRun(random) {
   function landFish() {
     const fish = run.fish;
     const q = QUALITY[run.quality] ?? QUALITY.GOOD;
-    // The streak grows with the landing (a PERFECT hookset counts 2) and grades the payout.
-    run.streak += run.quality === 'PERFECT' ? 2 : 1;
-    run.bestStreak = Math.max(run.bestStreak, run.streak);
-    const value = Math.round(run.fightPay * (q.permille / 1000) * strikeMultiplier(run.streak));
-    run.fightPay = 0;
+    const value = Math.round((fish.value * q.permille) / 1000);
     run.bank += value;
     run.earned += value;
     run.roundBank += value;
@@ -297,8 +272,7 @@ export function createRun(random) {
     if (rare) run.rareKills += 1;
     run.hook += 1;
     run.scale += rare ? 2 : 1;
-    run.log.push({ round: run.round, cast: run.cast, species: fish.species.id, grams: fish.grams, value, quality: run.quality, streak: run.streak });
-    if (!run.roundBest || value > run.roundBest.value) run.roundBest = { species: fish.species.name, grams: fish.grams, value };
+    run.log.push({ round: run.round, cast: run.cast, species: fish.species.id, grams: fish.grams, value });
     if (!run.codex[fish.species.id]) {
       run.codex[fish.species.id] = { count: 0, best: 0 };
       run.speciesSeen += 1;
@@ -313,8 +287,6 @@ export function createRun(random) {
 
   function loseFish(why) {
     run.lost += 1;
-    run.streak = 0;
-    run.fightPay = 0;
     run.result = why;
     run.toast = why === RESULT_SNAP ? 'LINE SNAPPED' : 'HOOK SLIPPED: SLACK';
     finishCast();
@@ -331,13 +303,6 @@ export function createRun(random) {
   function endRound() {
     const bracket = bracketFor(run.hook, run.scale);
     run.bracket = bracket.tier;
-    // The bracket is paid: the same tier scale the ghost's gain adds, paid into the creel.
-    const payout = TIER_SCALE[bracket.tier];
-    run.bank += payout;
-    run.earned += payout;
-    run.roundBank += payout;
-    run.payouts.push(payout);
-    run.payoutTotal += payout;
     const gain = ghostGain(run.round, bracket.tier);
     run.ghostBank += gain;
     run.ghostTiers.push(bracket.tier);
@@ -348,24 +313,10 @@ export function createRun(random) {
       bank: run.roundBank,
       bracket: bracket.tier,
       score: bracket.score,
-      payout,
       ghostGain: gain,
       ghostBank: run.ghostBank,
       delta: run.delta,
     };
-    // One journal line a round, kept for the whole day: weather, takings, tier, race.
-    run.journal.push({
-      round: run.round,
-      weather: run.weather.name,
-      bank: run.roundBank,
-      bracket: bracket.tier,
-      payout,
-      ghostGain: gain,
-      delta: run.delta,
-      best: run.roundBest,
-      streak: run.bestStreak,
-    });
-    run.roundBest = null;
     run.phase = PHASE_LAND;
   }
 
@@ -384,7 +335,6 @@ export function createRun(random) {
     run.phase = PHASE_AIM;
     run.fish = null;
     run.result = '';
-    run.weather = WEATHER[run.round % WEATHER.length];
     run.chosenLockedRound = -1;
     return true;
   }
