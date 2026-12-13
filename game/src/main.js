@@ -71,7 +71,7 @@ function handleInput(input) {
     // The fork's two rows and the shop's four rows are the mouse's targets.
     if (click.y >= 162 && click.y < 238 && click.x >= 648) {
       api.chooseSpot(click.y < 200 ? 'kelp' : 'wreck');
-    } else if (click.x >= 406 && click.x < 830 && click.y >= 576 && click.y < 712) {
+    } else if (click.x >= 316 && click.x < 656 && click.y >= 576 && click.y < 712) {
       const zone = ['rod', 'line', 'hook', 'reel'][Math.floor((click.y - 576) / 28)];
       if (zone) api.buy(zone);
     }

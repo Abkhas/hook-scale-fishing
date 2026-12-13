@@ -3,7 +3,7 @@
 // The proof is also checked after every cast, the way the live PROOF chip checks it in the
 // browser, so a line that only holds at the end would show here as a mid-run failure.
 // Run: node playtest.mjs
-import { CASTS_PER_ROUND, ROUNDS } from './game/src/config.js';
+import { CASTS_PER_ROUND, ROUNDS, SPECIES } from './game/src/config.js';
 import { createRandom } from './game/src/rng.js';
 import { createRun } from './game/src/run.js';
 import { recomputeProof } from './game/src/math.js';
@@ -22,7 +22,7 @@ for (const seed of SEEDS) {
     `seed ${String(seed).padStart(5)}  casts ${run.cast + run.round * CASTS_PER_ROUND}/${ROUNDS * CASTS_PER_ROUND}`,
     `bank $${(run.bank / 100).toFixed(2)}  land ${run.landed} lost ${run.lost}  bracket ${run.bracket}`,
     `ghost $${(run.ghostBank / 100).toFixed(2)}  delta ${run.delta >= 0 ? '+' : ''}$${(run.delta / 100).toFixed(2)}`,
-    `codex ${run.speciesSeen}/8  proof ${proof.pass ? 'PASS' : 'FAIL ' + bad.join('; ')}`,
+    `codex ${run.speciesSeen}/${SPECIES.length}  proof ${proof.pass ? 'PASS' : 'FAIL ' + bad.join('; ')}`,
   );
 }
 

@@ -1,8 +1,9 @@
 // The staged scenes for screenshots and for the headless playtest: the same run rules, driven by
 // a simple autopilot (lock power near the spot's depth, set the hook in its band, reel under the
 // line's limit) so a scene is a real playthrough of the game's own code, only seeded.
-import { CASTS_PER_ROUND, FIGHT, GEAR, LINE_STRENGTH, ROUNDS, SPECIES, SPOTS, STEP } from './config.js';
+import { CASTS_PER_ROUND, FIGHT, GEAR, LINE_STRENGTH, ROUNDS, SPECIES, SPOTS, STEP, WEATHER } from './config.js';
 import { PHASE_FIGHT, PHASE_HOOK } from './run.js';
+import { TIER_SCALE } from './math.js';
 
 function autopilot(api, maxCasts, shop = true) {
   const run = api.run;
@@ -64,6 +65,38 @@ function autopilot(api, maxCasts, shop = true) {
   return run;
 }
 
+/**
+ * A staged scene's journal: one entry a closed round up to the round it shows, so the panel reads
+ * as a whole day's history. The last entry's race matches the header's delta.
+ */
+function stageJournal(run) {
+  run.journal = [];
+  run.payoutTotal = 0;
+  for (let r = 0; r < run.round; r += 1) {
+    const bracket = ['B', 'C', 'A', 'C', 'B'][r % 5];
+    const payout = TIER_SCALE[bracket];
+    const bank = 1800 + r * 900 + (r % 3) * 420;
+    run.payoutTotal += payout;
+    run.journal.push({
+      round: r,
+      weather: WEATHER[r % WEATHER.length].name,
+      bank,
+      bracket,
+      payout,
+      ghostGain: 0,
+      delta: bank - (r + 1) * 900,
+      best: null,
+      streak: 1 + r,
+    });
+  }
+  const last = run.journal[run.journal.length - 1];
+  if (last) {
+    if (run.roundBank > 0) last.bank = run.roundBank;
+    last.delta = run.delta;
+    last.streak = run.bestStreak;
+  }
+}
+
 /** Stage one scene on the run in place. */
 export function stageShot(name, api, seed) {
   const run = api.run;
@@ -101,6 +134,12 @@ export function stageShot(name, api, seed) {
       jack: { count: 1, best: 1800 },
       eel: { count: 1, best: 2100 },
     };
+    run.weather = WEATHER[4];
+    run.streak = 6;
+    run.bestStreak = 6;
+    run.fightPay = 26000;
+    run.roundBank = 18420;
+    stageJournal(run);
     run.log = [
       { round: 2, cast: 41, species: 'darter', grams: 640, value: 268 },
       { round: 2, cast: 42, species: 'grouper', grams: 4300, value: 2064 },
@@ -127,6 +166,12 @@ export function stageShot(name, api, seed) {
     run.kills = 3;
     run.speciesSeen = 2;
     run.codex = { darter: { count: 3, best: 810 }, snapper: { count: 1, best: 1700 } };
+    run.weather = WEATHER[1];
+    run.streak = 2;
+    run.bestStreak = 2;
+    run.fightPay = 0;
+    run.roundBank = 2421;
+    stageJournal(run);
     run.toast = 'POWER 72% AT DEPTH 72%: SWEET SPOT';
     run.log = [
       { round: 1, cast: 2, species: 'darter', grams: 810, value: 544 },
@@ -162,6 +207,11 @@ export function stageShot(name, api, seed) {
     run.landed = 3;
     run.kills = 2;
     run.rareKills = 0;
+    run.weather = WEATHER[3];
+    run.streak = 4;
+    run.bestStreak = 4;
+    run.fightPay = 0;
+    stageJournal(run);
     run.log = [
       { round: 1, cast: 10, species: 'darter', grams: 810, value: 544 },
       { round: 1, cast: 12, species: 'snapper', grams: 1700, value: 1414 },
@@ -192,6 +242,12 @@ export function stageShot(name, api, seed) {
     run.rareKills = 1;
     run.speciesSeen = 3;
     run.codex = { darter: { count: 5, best: 780 }, snapper: { count: 3, best: 2100 }, serpent: { count: 1, best: 4200 } };
+    run.weather = WEATHER[2];
+    run.streak = 9;
+    run.bestStreak = 9;
+    run.fightPay = 42000;
+    run.roundBank = 68120;
+    stageJournal(run);
     run.log = [
       { round: 4, cast: 8, species: 'snapper', grams: 2100, value: 1747 },
       { round: 5, cast: 10, species: 'darter', grams: 780, value: 524 },
